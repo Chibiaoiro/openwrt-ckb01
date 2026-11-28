@@ -1,0 +1,33 @@
+From: OpenWrt CKB01 <noreply@example.invalid>
+Subject: [PATCH] bus: mhi: pci_generic: add IP_SW0 channels to foxconn-sdx55
+
+The OPPO CKB01 router talks to its SDX55 modem over a software IP
+channel (IP_SW0, MHI channels 46/47) that the stock firmware exposes as
+"rmnet_mhi_sw0". The modem's SysDaemon heartbeat (169.254.10.0/24, TCP
+19888) runs over it and the modem reboots the system when it is not
+answered. Add the channels so that mhi_net creates "mhi_swip0".
+
+Channel numbers and ring sizes are taken from the stock firmware's
+device tree (IP_SW0: UL 46 / DL 47, 64 elements).
+
+--- a/drivers/bus/mhi/host/pci_generic.c
++++ b/drivers/bus/mhi/host/pci_generic.c
+@@ -393,13 +393,17 @@
+ 	MHI_CHANNEL_CONFIG_DL(33, "DUN", 32, 0),
+ 	MHI_CHANNEL_CONFIG_HW_UL(100, "IP_HW0_MBIM", 128, 2),
+ 	MHI_CHANNEL_CONFIG_HW_DL(101, "IP_HW0_MBIM", 128, 3),
++	MHI_CHANNEL_CONFIG_UL(46, "IP_SW0", 64, 4),
++	MHI_CHANNEL_CONFIG_DL(47, "IP_SW0", 64, 5),
+ };
+ 
+ static struct mhi_event_config mhi_foxconn_sdx55_events[] = {
+ 	MHI_EVENT_CONFIG_CTRL(0, 128),
+ 	MHI_EVENT_CONFIG_DATA(1, 128),
+ 	MHI_EVENT_CONFIG_HW_DATA(2, 1024, 100),
+-	MHI_EVENT_CONFIG_HW_DATA(3, 1024, 101)
++	MHI_EVENT_CONFIG_HW_DATA(3, 1024, 101),
++	MHI_EVENT_CONFIG_SW_DATA(4, 1024),
++	MHI_EVENT_CONFIG_SW_DATA(5, 1024)
+ };
+ 
+ static const struct mhi_controller_config modem_foxconn_sdx55_config = {
