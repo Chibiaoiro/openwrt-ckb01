@@ -38,6 +38,8 @@
 #define PORT		19888
 #define INTERVAL	9
 #define SESSION_ID	"424242"
+#define CONNECT_MS	3000	/* max time to establish a connection */
+#define ATTEMPT_MS	5000	/* hard cap for one whole heartbeat attempt */
 
 /* 41 byte framing header of a request, followed by the JSON body */
 static const char req_prefix[] =
@@ -63,6 +65,7 @@ static const char reply[] =
 
 static int verbose;
 static int ip_ready;
+static unsigned long hb_ok;
 
 static void logmsg(const char *fmt, ...)
 {
@@ -99,6 +102,26 @@ static int iface_addr(const char *ifname, char *buf, size_t buflen)
 	return ret;
 }
 
+static int iface_dstaddr(const char *ifname, char *buf, size_t buflen)
+{
+	struct ifreq ifr;
+	int fd, ret = -1;
+
+	fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd < 0)
+		return -1;
+
+	memset(&ifr, 0, sizeof(ifr));
+	strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+	if (ioctl(fd, SIOCGIFDSTADDR, &ifr) == 0) {
+		struct sockaddr_in *sin = (struct sockaddr_in *)&ifr.ifr_dstaddr;
+		if (inet_ntop(AF_INET, &sin->sin_addr, buf, buflen))
+			ret = 0;
+	}
+	close(fd);
+	return ret;
+}
+
 static int set_iface_addr(const char *ifname, const char *ip)
 {
 	struct ifreq ifr;
@@ -115,6 +138,16 @@ static int set_iface_addr(const char *ifname, const char *ip)
 	sin->sin_family = AF_INET;
 	inet_pton(AF_INET, ip, &sin->sin_addr);
 	if (ioctl(fd, SIOCSIFADDR, &ifr) < 0)
+		goto out;
+
+	/* mhi_net is IFF_POINTOPOINT: name the far end of the link,
+	 * otherwise the stack treats our own address as the peer */
+	memset(&ifr, 0, sizeof(ifr));
+	strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
+	sin = (struct sockaddr_in *)&ifr.ifr_dstaddr;
+	sin->sin_family = AF_INET;
+	inet_pton(AF_INET, PEER_IP, &sin->sin_addr);
+	if (ioctl(fd, SIOCSIFDSTADDR, &ifr) < 0)
 		goto out;
 
 	memset(&ifr, 0, sizeof(ifr));
@@ -141,13 +174,16 @@ out:
 
 static int ensure_ip(void)
 {
-	char cur[INET_ADDRSTRLEN];
+	char cur[INET_ADDRSTRLEN], peer[INET_ADDRSTRLEN];
 
-	if (iface_addr(IFACE, cur, sizeof(cur)) == 0 && !strcmp(cur, LOCAL_IP))
+	if (iface_addr(IFACE, cur, sizeof(cur)) == 0 && !strcmp(cur, LOCAL_IP) &&
+	    iface_dstaddr(IFACE, peer, sizeof(peer)) == 0 &&
+	    !strcmp(peer, PEER_IP))
 		return 1;
 
 	if (set_iface_addr(IFACE, LOCAL_IP) == 0) {
-		logmsg("configured %s/24 on %s", LOCAL_IP, IFACE);
+		logmsg("configured %s/24 on %s (peer %s)",
+		       LOCAL_IP, IFACE, PEER_IP);
 		return 1;
 	}
 
@@ -201,6 +237,19 @@ static void serve_one(int lfd)
 		logmsg("served %s:%u", inet_ntoa(peer.sin_addr), ntohs(peer.sin_port));
 }
 
+/* serve whatever connections are already waiting, without blocking */
+static void serve_pending(int lfd)
+{
+	struct pollfd pfd = { .fd = lfd, .events = POLLIN };
+	int i;
+
+	for (i = 0; i < 8; i++) {
+		if (poll(&pfd, 1, 0) <= 0 || !(pfd.revents & POLLIN))
+			break;
+		serve_one(lfd);
+	}
+}
+
 static int wait_fd(int fd, short events, int timeout_ms)
 {
 	struct pollfd pfd = { .fd = fd, .events = events };
@@ -208,12 +257,32 @@ static int wait_fd(int fd, short events, int timeout_ms)
 	return poll(&pfd, 1, timeout_ms) > 0 ? 0 : -1;
 }
 
+static long msec_now(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+/* wait_fd() against an absolute monotonic deadline; -1 on timeout */
+static int wait_deadline(int fd, short events, long deadline)
+{
+	long left = deadline - msec_now();
+
+	if (left <= 0)
+		return -1;
+	return wait_fd(fd, events, (int)left);
+}
+
 static void send_heartbeat(void)
 {
 	struct sockaddr_in addr;
-	char req[512];
-	size_t len;
-	int fd, n, total = 0;
+	char req[512], rbuf[256];
+	size_t len, sent = 0;
+	long start, deadline;
+	socklen_t elen;
+	int fd, n, err, total = 0;
 
 	len = sizeof(req_prefix) - 1;
 	memcpy(req, req_prefix, len);
@@ -224,42 +293,90 @@ static void send_heartbeat(void)
 	req[len++] = '\0';
 
 	fd = socket(AF_INET, SOCK_STREAM, 0);
-	if (fd < 0)
+	if (fd < 0) {
+		logmsg("heartbeat FAILED: socket: %s", strerror(errno));
 		return;
+	}
+	fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
 
 	memset(&addr, 0, sizeof(addr));
 	addr.sin_family = AF_INET;
 	addr.sin_port = htons(PORT);
 	inet_pton(AF_INET, PEER_IP, &addr.sin_addr);
 
+	start = msec_now();
+	deadline = start + ATTEMPT_MS;
+
+	/* non-blocking connect: a blocking one parks in SYN retransmits
+	 * for ~2 minutes when the modem does not answer, and the server
+	 * side starves along with it */
 	if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-		if (verbose)
-			logmsg("send failed: connect: %s", strerror(errno));
-		close(fd);
-		return;
+		if (errno != EINPROGRESS) {
+			logmsg("heartbeat FAILED: connect: %s",
+			       strerror(errno));
+			goto out;
+		}
+		if (wait_deadline(fd, POLLOUT, start + CONNECT_MS) < 0) {
+			logmsg("heartbeat FAILED: connect: timeout (%d ms)",
+			       CONNECT_MS);
+			goto out;
+		}
+		err = 0;
+		elen = sizeof(err);
+		if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &elen) < 0)
+			err = errno;
+		if (err != 0) {
+			logmsg("heartbeat FAILED: connect: %s", strerror(err));
+			goto out;
+		}
 	}
 
-	if (send(fd, req, len, MSG_NOSIGNAL) < 0) {
-		logmsg("send failed: write: %s", strerror(errno));
-		close(fd);
-		return;
+	while (sent < len) {
+		n = send(fd, req + sent, len - sent, MSG_NOSIGNAL);
+		if (n > 0) {
+			sent += n;
+			continue;
+		}
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			if (wait_deadline(fd, POLLOUT, deadline) == 0)
+				continue;
+			logmsg("heartbeat FAILED: write: timeout");
+			goto out;
+		}
+		logmsg("heartbeat FAILED: write: %s", strerror(errno));
+		goto out;
 	}
 
-	while (total < 4096) {
-		n = recv(fd, req, sizeof(req), 0);
-		if (n <= 0)
-			break;
-		total += n;
+	/* read the reply, but stop as soon as it is complete: the modem
+	 * may hold the connection open, so never wait for it to close */
+	while (total < (int)REPLY_LEN) {
+		if (wait_deadline(fd, POLLIN, deadline) < 0) {
+			logmsg("heartbeat FAILED: timeout (reply=%d bytes)",
+			       total);
+			goto out;
+		}
+		n = recv(fd, rbuf, REPLY_LEN - total, 0);
+		if (n > 0)
+			total += n;
+		else if (n < 0 && (errno == EINTR || errno == EAGAIN ||
+				   errno == EWOULDBLOCK))
+			continue;
+		else if (n < 0) {
+			logmsg("heartbeat FAILED: read: %s", strerror(errno));
+			goto out;
+		} else
+			break;	/* peer closed */
 	}
-	close(fd);
 
-	if (total == REPLY_LEN) {
-		if (verbose)
-			logmsg("heartbeat ok");
-	} else {
+	if (total == (int)REPLY_LEN)
+		logmsg("heartbeat ok (%lu)", ++hb_ok);
+	else
 		logmsg("heartbeat FAILED: reply=%d bytes (expected %zu)",
 		       total, REPLY_LEN);
-	}
+out:
+	close(fd);
 }
 
 static void dump(const char *what, const char *buf, size_t len)
@@ -317,8 +434,14 @@ int main(int argc, char **argv)
 		}
 
 		if (time(NULL) >= next) {
-			if (lfd >= 0)
+			if (lfd >= 0) {
+				/* serve before and after the attempt, so a
+				 * slow client exchange can never starve the
+				 * server direction */
+				serve_pending(lfd);
 				send_heartbeat();
+				serve_pending(lfd);
+			}
 			next = time(NULL) + INTERVAL;
 		}
 

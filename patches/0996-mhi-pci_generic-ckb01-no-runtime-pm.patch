@@ -1,0 +1,81 @@
+From: OpenWrt CKB01 <noreply@example.invalid>
+Subject: [PATCH] bus: mhi: pci_generic: never runtime-suspend the CKB01 SDX55
+
+mhi_pci_status_cb() calls pm_runtime_allow() when the modem reaches
+mission mode. On CKB01 the SDX55 reaches mission mode about 60 s after
+power-on, i.e. after user space has written "on" to power/control, so
+the user space setting is silently undone and the modem is put into
+M3/D3hot after 2 s of idle.
+
+The SDX55 firmware does not survive that: after M0 -> M3 -> M0 its
+mhi_dev finds the IP_SW0 (ch 47) event ring full, fails to write the
+skb and crashes in its error path. The IPQ8074 root port has no wake
+path for the modem either. Keep the device in M0.
+
+Ported from dangofactory's 6.6 patch (0997) to mainline 6.18.
+
+--- a/drivers/bus/mhi/host/pci_generic.c
++++ b/drivers/bus/mhi/host/pci_generic.c
+@@ -45,6 +45,7 @@
+  * @mru_default: default MRU size for MBIM network packets
+  * @sideband_wake: Devices using dedicated sideband GPIO for wakeup instead
+  *		   of inband wake support (such as sdx24)
++ * @no_runtime_pm: Never allow runtime suspend (MHI M3 / D3hot)
+  * @no_m3: M3 not supported
+  * @reset_on_remove: Set true for devices that require SoC during driver removal
+  */
+@@ -62,6 +63,7 @@
+ 	bool sideband_wake;
+ 	bool no_m3;
+ 	bool reset_on_remove;
++	bool no_runtime_pm;
+ };
+ 
+ #define MHI_CHANNEL_CONFIG_UL(ch_num, ch_name, el_count, ev_ring) \
+@@ -562,6 +564,7 @@
+ 	.dma_data_width = 32,
+ 	.mru_default = 32768,
+ 	.sideband_wake = false,
++	.no_runtime_pm = true,
+ };
+ 
+ static const struct mhi_pci_dev_info mhi_foxconn_t99w175_info = {
+@@ -1047,6 +1050,7 @@
+ 	struct timer_list health_check_timer;
+ 	unsigned long status;
+ 	bool reset_on_remove;
++	bool no_runtime_pm;
+ };
+ 
+ static int mhi_pci_read_reg(struct mhi_controller *mhi_cntrl,
+@@ -1066,6 +1070,7 @@
+ 			      enum mhi_callback cb)
+ {
+ 	struct pci_dev *pdev = to_pci_dev(mhi_cntrl->cntrl_dev);
++	struct mhi_pci_device *mhi_pdev = pci_get_drvdata(pdev);
+ 
+ 	/* Nothing to do for now */
+ 	switch (cb) {
+@@ -1075,7 +1080,12 @@
+ 		pm_runtime_forbid(&pdev->dev);
+ 		break;
+ 	case MHI_CB_EE_MISSION_MODE:
+-		pm_runtime_allow(&pdev->dev);
++		/*
++		 * Allowing runtime PM here also overrides a "power/control = on"
++		 * written from user space before the modem reached mission mode.
++		 */
++		if (!mhi_pdev->no_runtime_pm)
++			pm_runtime_allow(&pdev->dev);
+ 		break;
+ 	default:
+ 		break;
+@@ -1327,6 +1337,8 @@
+ 	if (!mhi_pdev)
+ 		return -ENOMEM;
+ 
++	mhi_pdev->no_runtime_pm = info->no_runtime_pm;
++
+ 	INIT_WORK(&mhi_pdev->recovery_work, mhi_pci_recovery_work);
+ 
+ 	if (pdev->is_virtfn && info->vf_config)

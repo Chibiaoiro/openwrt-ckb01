@@ -1,0 +1,22 @@
+--- a/target/linux/qualcommax/dts/ipq8072-ckb01.dts
++++ b/target/linux/qualcommax/dts/ipq8072-ckb01.dts
+@@ -299,8 +299,19 @@
+ 	status = "okay";
+ };
+ 
++/* OEM IPA MSI writes require the SoC GICv2m path, not DWC MSI capture.
++ * Keep this override local to CKB01; the frame already exists in the SoC DTS.
++ * (baiyunquan's A/B-verified fix, shared via GitHub issue 2026-12-04.)
++ */
++&intc {
++	ckb01_msi: v2m@0 {
++		#msi-cells = <0>;
++	};
++};
++
+ &pcie0 {
+ 	status = "okay";
++	msi-parent = <&ckb01_msi>;
+ 
+ 	pinctrl-0 = <&pcie_pins>;
+ 	pinctrl-names = "default";

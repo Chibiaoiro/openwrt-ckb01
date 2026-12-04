@@ -30,8 +30,10 @@ if [ ! -f work/board-oppo_ckb01.ipq8074 ]; then
   python3 tools/mkboard.py work/bdf/ckb01-ipq8074/files work/board-oppo_ckb01.ipq8074
 fi
 
-# 3. MHI patch, heartbeat package, Wi-Fi enablement
+# 3. MHI patches, DTS fix, heartbeat package, Wi-Fi enablement
 cp patches/0995-mhi.patch openwrt/target/linux/qualcommax/patches-6.18/
+cp patches/0996-mhi-pci_generic-ckb01-no-runtime-pm.patch openwrt/target/linux/qualcommax/patches-6.18/
+git -C openwrt apply "$PWD/patches/0997-ckb01-dts-msi-gicv2m.patch"
 rm -rf openwrt/package/ckb01-heartbeat
 cp -r package/ckb01-heartbeat openwrt/package/
 python3 tools/apply_wifi.py openwrt work/board-oppo_ckb01.ipq8074
