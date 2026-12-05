@@ -19,6 +19,11 @@ local_md5=$(md5sum /tmp/ckb01-settings.new | cut -d' ' -f1)
 
 $OATPC -e $MODEM "cp $ARCHIVE $ARCHIVE.bak 2>/dev/null; true"
 $OATPC -p $MODEM /tmp/ckb01-settings.new $ARCHIVE
+# The modem-side oatp write path caches: without a sync, a power cut
+# soon after the upload leaves a 0-byte file behind (observed
+# 2026-12-05: metadata committed, data lost, md5 verify had passed
+# against the cache). Flush before verifying.
+$OATPC -e $MODEM "sync"
 
 rm -f /tmp/ckb01-md5
 $OATPC -e $MODEM "md5sum $ARCHIVE > /tmp/ckb01-md5 2>&1"

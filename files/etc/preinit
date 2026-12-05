@@ -28,4 +28,3 @@ pi_failsafe_net_message=false
 
 boot_run_hook preinit_main
 
-echo "DIAG: preinit script done"

@@ -5,15 +5,10 @@ do_config_generate() {
 		[ -f /etc/uci-defaults/30_uboot-envtools ] && (. /etc/uci-defaults/30_uboot-envtools)
 
 		echo "- generating board file -"
-		echo "DIAG: before board_detect"
 		timeout 30 /bin/board_detect /tmp/board.json
-		echo "DIAG: board_detect rc=$?"
 		mv /tmp/board.json /etc/board.json
 
-		echo "DIAG: before config_generate"
 		timeout 30 /bin/config_generate
-		echo "DIAG: config_generate rc=$?"
-		echo "DIAG: config_generate stage done"
 	}
 }
 

@@ -3,11 +3,7 @@
 # 06_ckb01_hb's detach trampoline (own session, stdio redirected),
 # so nothing here keeps preinit's shell or procd waiting.
 exec < /dev/null > /dev/console 2>&1
-echo "DIAG: hb launcher start"
 modprobe mhi_pci_generic
-echo "DIAG: modprobe mhi_pci_generic rc=$?"
 modprobe mhi_net
-echo "DIAG: modprobe mhi_net rc=$?"
 rm -f /etc/rc.d/S95ckb01-hb
-echo "DIAG: exec ckb01-hb"
 exec /usr/sbin/ckb01-hb -v

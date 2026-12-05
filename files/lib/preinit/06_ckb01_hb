@@ -14,7 +14,6 @@
 # askconsole -> /usr/libexec/login.sh, which requires the root
 # password once one is set (stock OpenWrt behaviour).
 
-echo "DIAG: 06_ckb01_hb sourced"
 
 ckb01_detach() {
 	# $1 = flag file, $2 = service script
@@ -25,11 +24,9 @@ ckb01_detach() {
 
 ckb01_hb_launch() {
 	ckb01_detach /tmp/.ckb01-hb-launched /usr/sbin/ckb01-hb-start
-	echo "DIAG: hb launch requested"
 }
 
 ckb01_hb_early() {
-	echo "DIAG: ckb01_hb_early hook entered"
 	ckb01_hb_launch
 }
 
