@@ -1,0 +1,29 @@
+#!/bin/sh /etc/rc.common
+
+START=30
+
+start() {
+	# The SDX55 sits behind the IPQ8074 PCIe root complex.  Runtime suspend
+	# attempts on the MHI device produce "Did not enter M3 state" and block
+	# for the controller timeout (60 s), which looks like a hang.
+	for d in /sys/bus/pci/devices/*; do
+		v=$(cat "$d/vendor" 2>/dev/null) || continue
+		[ "$v" = "0x17cb" ] || continue
+		echo on > "$d/power/control" 2>/dev/null && \
+			logger -t ckb01-pm "runtime PM disabled for $(basename "$d")"
+	done
+
+	# the MHI device has its own runtime PM; without this the core keeps
+	# trying to suspend the modem
+	for d in /sys/bus/mhi/devices/*; do
+		[ -e "$d/power/control" ] || continue
+		echo on > "$d/power/control" 2>/dev/null && \
+			logger -t ckb01-pm "runtime PM disabled for mhi $(basename "$d")"
+	done
+
+	# The link also drops with ASPM enabled (AER RxErr -> "Device died").
+	if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
+		echo performance > /sys/module/pcie_aspm/parameters/policy
+		logger -t ckb01-pm "ASPM policy: $(cat /sys/module/pcie_aspm/parameters/policy)"
+	fi
+}

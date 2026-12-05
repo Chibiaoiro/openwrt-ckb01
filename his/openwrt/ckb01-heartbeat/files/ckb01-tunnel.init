@@ -1,0 +1,9 @@
+#!/bin/sh /etc/rc.common
+START=96
+STOP=10
+start() {
+	/usr/sbin/ckb01-tunnel-up >/dev/null 2>&1 &
+}
+stop() {
+	ip -6 tunnel del v6tun0 2>/dev/null
+}

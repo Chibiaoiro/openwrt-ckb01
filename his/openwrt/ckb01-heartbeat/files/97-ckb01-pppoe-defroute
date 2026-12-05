@@ -1,0 +1,6 @@
+#!/bin/sh
+# Fallback IPv4 default route in the MAIN table via PPPoE (metric 50).
+# Wi-Fi clients use this; the wired LAN port uses table 300 (tunnel) via fwmark.
+[ "$ACTION" = "ifup" ] && [ "$INTERFACE" = "wan_pppoe" ] || exit 0
+[ -n "$DEVICE" ] || DEVICE=pppoe-wan_pppoe
+ip route replace default dev "$DEVICE" metric 50

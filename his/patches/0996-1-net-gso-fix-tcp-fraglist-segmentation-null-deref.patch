@@ -1,0 +1,57 @@
+net: gso: fix NULL deref / wrong fraglist GSO in tcp4/6_gso_segment
+
+A fraglist-GRO skb whose frag_list was pulled, or that holds a single
+segment, makes seg->next NULL in __tcpv4_gso_segment_list_csum()
+(oops seen on CKB01 6.6.38 via gro_cell_poll -> ip_forward -> validate_xmit_skb).
+Only use the list segmentation when the skb is still a full-gso_size fraglist skb,
+otherwise fall back to normal segmentation; also guard seg->next.
+
+Based on upstream: net: gso: fix tcp fraglist segmentation after pull from frag_list
+---
+--- a/net/ipv4/tcp_offload.c	2026-11-22 04:52:07.144208859 +0000
++++ b/net/ipv4/tcp_offload.c	2026-11-22 04:52:07.188209005 +0000
+@@ -58,6 +58,8 @@
+ 	struct iphdr *iph2;
+ 
+ 	seg = segs;
++	if (unlikely(!seg->next))
++		return segs;
+ 	th = tcp_hdr(seg);
+ 	iph = ip_hdr(seg);
+ 	th2 = tcp_hdr(seg->next);
+@@ -101,8 +103,14 @@
+ 	if (!pskb_may_pull(skb, sizeof(struct tcphdr)))
+ 		return ERR_PTR(-EINVAL);
+ 
+-	if (skb_shinfo(skb)->gso_type & SKB_GSO_FRAGLIST)
+-		return __tcp4_gso_segment_list(skb, features);
++	if (skb_shinfo(skb)->gso_type & SKB_GSO_FRAGLIST) {
++		struct tcphdr *th = tcp_hdr(skb);
++
++		if (skb_pagelen(skb) - th->doff * 4 == skb_shinfo(skb)->gso_size)
++			return __tcp4_gso_segment_list(skb, features);
++
++		skb->ip_summed = CHECKSUM_NONE;
++	}
+ 
+ 	if (unlikely(skb->ip_summed != CHECKSUM_PARTIAL)) {
+ 		const struct iphdr *iph = ip_hdr(skb);
+--- a/net/ipv6/tcpv6_offload.c	2026-11-22 04:52:07.148208872 +0000
++++ b/net/ipv6/tcpv6_offload.c	2026-11-22 04:52:07.188209005 +0000
+@@ -158,8 +158,14 @@
+ 	if (!pskb_may_pull(skb, sizeof(*th)))
+ 		return ERR_PTR(-EINVAL);
+ 
+-	if (skb_shinfo(skb)->gso_type & SKB_GSO_FRAGLIST)
+-		return __tcp6_gso_segment_list(skb, features);
++	if (skb_shinfo(skb)->gso_type & SKB_GSO_FRAGLIST) {
++		struct tcphdr *th = tcp_hdr(skb);
++
++		if (skb_pagelen(skb) - th->doff * 4 == skb_shinfo(skb)->gso_size)
++			return __tcp6_gso_segment_list(skb, features);
++
++		skb->ip_summed = CHECKSUM_NONE;
++	}
+ 
+ 	if (unlikely(skb->ip_summed != CHECKSUM_PARTIAL)) {
+ 		const struct ipv6hdr *ipv6h = ipv6_hdr(skb);

@@ -1,0 +1,45 @@
+#!/bin/sh /etc/rc.common
+
+START=98
+
+start() {
+	mkdir -p /mnt/data
+
+	mounted=
+	i=0
+	while [ $i -lt 30 ]; do
+		for d in /dev/sda2 /dev/sdb2 /dev/sdc2; do
+			[ -b "$d" ] || continue
+			if mount -t ext4 "$d" /mnt/data 2>/dev/null; then
+				mounted=$d
+				break 2
+			fi
+		done
+		i=$((i + 1))
+		sleep 1
+	done
+
+	if [ -z "$mounted" ]; then
+		logger -t ckb01-log "no ext4 data partition found"
+		return
+	fi
+
+	mkdir -p /mnt/data/ckb01
+	f=/mnt/data/ckb01/boot-$(date +%Y%m%d-%H%M%S).log
+	echo "=== boot $(date) uptime=$(cut -d' ' -f1 /proc/uptime) dev=$mounted ===" > "$f"
+	dmesg >> "$f"
+	logger -t ckb01-log "logging to $f ($mounted)"
+
+	(
+		logread -f >> "$f" 2>/dev/null &
+		while :; do
+			echo "$(date +%s) uptime=$(cut -d' ' -f1 /proc/uptime)" >> "$f"
+			sync
+			sleep 5
+		done
+	) &
+}
+
+stop() {
+	:
+}

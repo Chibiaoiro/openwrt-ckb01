@@ -1,0 +1,14 @@
+#!/bin/sh /etc/rc.common
+# Enumerate the SDX55 even when its PCIe endpoint came up after qcom-pcie
+# probed (see /usr/sbin/ckb01-pcie-link). Runs in the background so that a
+# late modem does not delay the rest of the boot.
+
+START=25
+
+start() {
+	/usr/sbin/ckb01-pcie-link >/dev/null 2>&1 &
+}
+
+stop() {
+	:
+}

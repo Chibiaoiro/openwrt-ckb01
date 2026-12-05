@@ -1,0 +1,103 @@
+#!/bin/sh
+# Wired LAN (lan1)  -> 4in6 tunnel (v6tun0, set up by /etc/init.d/ckb01-tunnel)
+# Wi-Fi (net wlan)  -> PPPoE, selected by source address (policy routing, table 200)
+. /etc/ckb01-uplink.conf
+
+WLAN_NET=192.168.4.1
+TABLE=200
+
+# --- interfaces ---
+uci -q delete network.wan
+uci -q delete network.wan_dev
+if [ -n "$WAN_MAC" ]; then
+	uci set network.wan_dev=device
+	uci set network.wan_dev.name='lan2'
+	uci set network.wan_dev.macaddr="$WAN_MAC"
+fi
+uci set network.wan_pppoe=interface
+uci set network.wan_pppoe.proto='pppoe'
+uci set network.wan_pppoe.device='lan2'
+uci set network.wan_pppoe.ipv6='0'
+uci set network.wan_pppoe.ip4table="$TABLE"
+uci set network.wan_pppoe.peerdns='0'
+uci -q delete network.wan_pppoe.dns
+uci add_list network.wan_pppoe.dns='8.8.8.8'
+uci add_list network.wan_pppoe.dns='1.1.1.1'
+if [ -n "$PPPOE_USER" ]; then
+	uci set network.wan_pppoe.username="$PPPOE_USER"
+	uci set network.wan_pppoe.password="$PPPOE_PASS"
+	uci set network.wan_pppoe.auto='1'
+else
+	uci -q get network.wan_pppoe.username >/dev/null || uci set network.wan_pppoe.auto='0'
+fi
+uci set network.wlan=interface
+uci set network.wlan.proto='static'
+uci set network.wlan.ipaddr="$WLAN_NET"
+uci set network.wlan.netmask='255.255.255.0'
+
+# policy routing: Wi-Fi source -> table 200 (PPPoE default route)
+uci -q delete network.ckb01_rule_wlan
+uci set network.ckb01_rule_wlan=rule
+uci set network.ckb01_rule_wlan.src='192.168.4.0/24'
+uci set network.ckb01_rule_wlan.lookup="$TABLE"
+uci set network.ckb01_rule_wlan.priority='100'
+
+# --- DHCP / IPv6 relay (IPoE passthrough, as in the BB-unit-less guide) ---
+uci set dhcp.wlan=dhcp
+uci set dhcp.wlan.interface='wlan'
+uci set dhcp.wlan.start='100'
+uci set dhcp.wlan.limit='150'
+uci set dhcp.wlan.leasetime='12h'
+for s in lan wlan; do
+	uci set dhcp.$s.ra='relay'
+	uci set dhcp.$s.dhcpv6='relay'
+	uci set dhcp.$s.ndp='relay'
+done
+uci set dhcp.wan6=dhcp
+uci set dhcp.wan6.interface='wan6'
+uci set dhcp.wan6.ignore='1'
+uci set dhcp.wan6.master='1'
+uci set dhcp.wan6.ra='relay'
+uci set dhcp.wan6.dhcpv6='relay'
+uci set dhcp.wan6.ndp='relay'
+uci -q delete dhcp.@dnsmasq[0].server
+uci add_list dhcp.@dnsmasq[0].server='8.8.8.8'
+uci add_list dhcp.@dnsmasq[0].server='1.1.1.1'
+
+# --- firewall: wan zone = pppoe + wan6 + tunnel device ; new wlan zone ---
+WZ=$(uci show firewall | sed -n "s/^firewall\.\([^.]*\)\.name='wan'$/\1/p" | head -1)
+if [ -n "$WZ" ]; then
+	uci -q delete firewall.$WZ.network
+	uci add_list firewall.$WZ.network='wan_pppoe'
+	uci add_list firewall.$WZ.network='wan6'
+	uci -q delete firewall.$WZ.device
+	uci add_list firewall.$WZ.device='v6tun0'
+	uci set firewall.$WZ.masq='1'
+	uci set firewall.$WZ.mtu_fix='1'
+fi
+uci -q delete firewall.ckb01_wlan
+uci set firewall.ckb01_wlan=zone
+uci set firewall.ckb01_wlan.name='wlan'
+uci set firewall.ckb01_wlan.network='wlan'
+uci set firewall.ckb01_wlan.input='ACCEPT'
+uci set firewall.ckb01_wlan.output='ACCEPT'
+uci set firewall.ckb01_wlan.forward='REJECT'
+uci -q delete firewall.ckb01_wlan_wan
+uci set firewall.ckb01_wlan_wan=forwarding
+uci set firewall.ckb01_wlan_wan.src='wlan'
+uci set firewall.ckb01_wlan_wan.dest='wan'
+
+# --- Wi-Fi: attach both radios to net wlan ---
+for r in 0 1; do
+	uci -q get wireless.default_radio$r >/dev/null || continue
+	uci set wireless.default_radio$r.network='wlan'
+	[ -n "$WIFI_SSID" ] && uci set wireless.default_radio$r.ssid="$WIFI_SSID"
+	if [ ${#WIFI_KEY} -ge 8 ]; then
+		uci set wireless.default_radio$r.encryption='sae-mixed'
+		uci set wireless.default_radio$r.key="$WIFI_KEY"
+		uci set wireless.default_radio$r.ieee80211w='1'
+	fi
+done
+
+uci commit network dhcp firewall wireless
+exit 0

@@ -1,0 +1,102 @@
+# CKB01: use the ext4 partition of the boot USB stick as the root filesystem.
+# Sourced from /init (PID 1).  On success this EXECs switch_root and never
+# returns; on ANY problem it cleans up and returns non-zero, so /init falls
+# through to the stock RAM-only boot.
+#
+# Disable: "ckb01.noroot" on the kernel cmdline, or /ckb01-skip on the ext4.
+# Other partition: ckb01.root=/dev/sdb2
+#
+# NOTE: this kernel has no devtmpfs; /dev nodes are created later by procd,
+# so the block node is created here by hand from /sys/class/block.
+
+ckb01_log() {
+	echo "ckb01-usbroot: $*"
+	[ -w /dev/kmsg ] && echo "<4>ckb01-usbroot: $*" > /dev/kmsg
+}
+
+ckb01_usbroot() {
+	local dev=/dev/sda2 mnt=/mnt/ckb01 newroot=/ckb01_newroot i id f p name made_node=0
+
+	grep -q 'ckb01\.noroot' /proc/cmdline 2>/dev/null && return 1
+	for f in $(cat /proc/cmdline 2>/dev/null); do
+		case "$f" in ckb01.root=*) dev=${f#ckb01.root=} ;; esac
+	done
+	name=${dev##*/}
+
+	mount -t proc proc /proc 2>/dev/null || return 1
+	mount -t sysfs sysfs /sys 2>/dev/null || { umount /proc 2>/dev/null; return 1; }
+
+	ckb01_cleanup() {
+		umount "$mnt" 2>/dev/null
+		[ "$made_node" = 1 ] && rm -f "$dev"
+		umount /sys 2>/dev/null
+		umount /proc 2>/dev/null
+		return 1
+	}
+
+	/sbin/kmodloader /etc/modules-boot.d/ >/dev/null 2>&1
+
+	# wait for the kernel to publish the partition, then make the node
+	i=0
+	while [ $i -lt 40 ] && [ ! -e "/sys/class/block/$name/dev" ]; do sleep 1; i=$((i+1)); done
+	[ -e "/sys/class/block/$name/dev" ] || { ckb01_log "$name not in /sys, RAM boot"; ckb01_cleanup; return 1; }
+	if [ ! -b "$dev" ]; then
+		local mm maj min
+		mm=$(cat "/sys/class/block/$name/dev")
+		maj=${mm%%:*}; min=${mm##*:}
+		mknod "$dev" b "$maj" "$min" 2>/dev/null || { ckb01_log "mknod $dev failed, RAM boot"; ckb01_cleanup; return 1; }
+		made_node=1
+	fi
+	ckb01_log "found $dev after ${i}s"
+
+	mkdir -p "$mnt"
+	mount -t ext4 -o noatime "$dev" "$mnt" 2>/dev/null || { ckb01_log "cannot mount $dev (ext4?), RAM boot"; ckb01_cleanup; return 1; }
+	[ -e "$mnt/ckb01-skip" ] && { ckb01_log "skip file present, RAM boot"; ckb01_cleanup; return 1; }
+
+	id=$(md5sum /usr/lib/opkg/status 2>/dev/null | cut -d' ' -f1)
+	[ -n "$id" ] || id=none
+
+	if [ "$(cat "$mnt/root/.ckb01-id" 2>/dev/null)" != "$id" ] || [ ! -x "$mnt/root/sbin/init" ]; then
+		ckb01_log "syncing this image to $dev (takes a while on a new image)"
+		rm -rf "$mnt/root.new"
+		mkdir -p "$mnt/root.new"
+		for f in $(ls -A /); do
+			case "$f" in proc|sys|mnt|tmp|rom|overlay|ckb01_newroot|lost+found) continue ;; esac
+			cp -pR "/$f" "$mnt/root.new/" || { ckb01_log "copy of /$f failed, RAM boot"; rm -rf "$mnt/root.new"; ckb01_cleanup; return 1; }
+		done
+		# drop the block node we made by hand from the copy
+		[ "$made_node" = 1 ] && rm -f "$mnt/root.new$dev"
+		mkdir -p "$mnt/root.new/proc" "$mnt/root.new/sys" "$mnt/root.new/dev" \
+			"$mnt/root.new/mnt" "$mnt/root.new/tmp" "$mnt/root.new/rom" "$mnt/root.new/overlay"
+		chmod 1777 "$mnt/root.new/tmp"
+		# keep the user's state from the previous root
+		if [ -d "$mnt/root" ]; then
+			for p in etc/config etc/ckb01-uplink.conf etc/passwd etc/shadow etc/group root \
+				etc/dropbear/dropbear_ed25519_host_key etc/dropbear/dropbear_rsa_host_key; do
+				[ -e "$mnt/root/$p" ] || continue
+				rm -rf "$mnt/root.new/$p"
+				mkdir -p "$(dirname "$mnt/root.new/$p")"
+				cp -pR "$mnt/root/$p" "$mnt/root.new/$p"
+			done
+		fi
+		echo "$id" > "$mnt/root.new/.ckb01-id"
+		sync
+		rm -rf "$mnt/root.old"
+		[ -d "$mnt/root" ] && mv "$mnt/root" "$mnt/root.old"
+		mv "$mnt/root.new" "$mnt/root" || { ckb01_log "rename failed, RAM boot"; ckb01_cleanup; return 1; }
+		sync
+		rm -rf "$mnt/root.old"
+	fi
+
+	mkdir -p "$newroot"
+	mount --bind "$mnt/root" "$newroot" 2>/dev/null || { ckb01_log "bind failed, RAM boot"; ckb01_cleanup; return 1; }
+	mount --move /proc "$newroot/proc" 2>/dev/null || { ckb01_log "move proc failed"; umount "$newroot"; ckb01_cleanup; return 1; }
+	mount --move /sys "$newroot/sys" 2>/dev/null || { ckb01_log "move sys failed"; mount --move "$newroot/proc" /proc; umount "$newroot"; ckb01_cleanup; return 1; }
+	# the new root's own /dev (static nodes copied from the image) is used as is;
+	# procd mounts its tmpfs on it later, exactly as on a normal initramfs boot.
+	ckb01_log "root is now $dev"
+	exec switch_root "$newroot" /sbin/init
+	return 1
+}
+
+ckb01_usbroot

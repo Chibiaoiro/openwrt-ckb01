@@ -1,0 +1,15 @@
+#!/bin/sh
+# When PPPoE comes up, hand Wi-Fi clients (net wlan) the ISP's own DNS servers.
+[ "$INTERFACE" = "wan_pppoe" ] || exit 0
+[ "$ACTION" = "ifup" ] || exit 0
+DNS=$(ifstatus wan_pppoe 2>/dev/null | jsonfilter -e '@["dns-server"][*]' | head -2 | tr '\n' ',' | sed 's/,$//')
+if [ -n "$DNS" ]; then
+	logger -t ckb01 "pppoe DNS for wlan clients: $DNS"
+else
+	DNS="8.8.8.8,1.1.1.1"
+	logger -t ckb01 "pppoe gave no DNS, fallback $DNS"
+fi
+uci -q delete dhcp.wlan.dhcp_option
+uci add_list dhcp.wlan.dhcp_option="6,$DNS"
+uci commit dhcp
+/etc/init.d/dnsmasq restart

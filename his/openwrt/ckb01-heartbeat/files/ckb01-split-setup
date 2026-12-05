@@ -1,0 +1,30 @@
+#!/bin/sh
+# Wired LAN port (lan1) -> IPv4 via tunnel (table 300), IPv6 blocked.
+# Wi-Fi (other br-lan ports) -> IPv4 via PPPoE (main table), IPv6 native.
+nft delete table bridge ckb01split 2>/dev/null
+nft -f - <<N
+table bridge ckb01split {
+	chain c_pre {
+		type filter hook prerouting priority -300; policy accept;
+		iifname "lan1" meta mark set 0x100
+		iifname "lan1" ether type ip6 drop
+	}
+	chain c_fwd {
+		type filter hook forward priority -300; policy accept;
+		oifname "lan1" ether type ip6 drop
+	}
+	chain c_out {
+		type filter hook output priority -300; policy accept;
+		oifname "lan1" ether type ip6 drop
+	}
+}
+N
+ip rule del fwmark 0x100 lookup 300 2>/dev/null
+ip rule add fwmark 0x100 lookup 300 pref 5000
+ip rule del to 192.168.3.0/24 lookup main pref 4990 2>/dev/null
+ip rule add to 192.168.3.0/24 lookup main pref 4990
+
+# workaround for tcp4_gso_segment NULL deref (fraglist GRO) - kept even with the kernel fix
+for d in br-lan lan1 lan2 v6tun0 pppoe-wan_pppoe; do
+	ethtool -K $d rx-gro-list off gro off 2>/dev/null
+done

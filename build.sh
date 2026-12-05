@@ -1,54 +1,63 @@
 #!/usr/bin/env bash
-# Build an OpenWrt initramfs image for OPPO CKB01 (SoftBank Air Terminal 5).
+# Build the NSS variant of OpenWrt for OPPO CKB01 (dangofactory recipe).
 #
-# Sources:
-#   - OpenWrt tree: https://github.com/musashino-build/openwrt (devadd/ckb01)
-#   - Wi-Fi BDF:    https://github.com/oldcat618/ckb01 (ckb01-ipq8074.7z)
-#   - Wi-Fi enablement / heartbeat: https://dangofactory.net (linux/ckb01.git)
+# Base tree : qosmio/openwrt-ipq @ 50e0bdc (qualcommax-6.x-nss-wifi, kernel 6.6)
+# CKB01 port: dangofactory (https://www.dangofactory.net/cgit/cgit.cgi/linux/ckb01.git),
+#             vendored under his/ (SHA256-verified against his MANIFEST, 2026-12-04).
+# Deviations from his recipe: see NSS.md (D1: ckb01-vendord excluded).
 set -euo pipefail
 umask 022
 export FORCE_UNSAFE_CONFIGURE=1
 
 cd "$(dirname "$0")"
-PIN=41de77d1a07edf6e62cec1418aaac201734e07f9
+PIN=50e0bdcde255384069f076cac7de20aae6c4a83e
 JOBS="${JOBS:-$(nproc)}"
 
-# 1. OpenWrt tree
+# 1. qosmio tree (shallow fetch of the pinned commit)
 if [ ! -d openwrt/.git ]; then
-  git clone -b devadd/ckb01 https://github.com/musashino-build/openwrt.git openwrt
+  mkdir -p openwrt
+  git -C openwrt init -q
+  git -C openwrt remote add origin https://github.com/qosmio/openwrt-ipq.git
 fi
-git -C openwrt fetch origin devadd/ckb01
-git -C openwrt checkout -q "$PIN"
+git -C openwrt fetch -q --depth 1 origin "$PIN"
+git -C openwrt checkout -q FETCH_HEAD
 
-# 2. board-2.bin from the stock BDF files
-mkdir -p work out
-if [ ! -f work/board-oppo_ckb01.ipq8074 ]; then
-  curl -fsSL -o work/ckb01-ipq8074.7z \
-    https://raw.githubusercontent.com/oldcat618/ckb01/main/ckb01-ipq8074.7z
-  rm -rf work/bdf
-  7z x -owork/bdf work/ckb01-ipq8074.7z >/dev/null
-  python3 tools/mkboard.py work/bdf/ckb01-ipq8074/files work/board-oppo_ckb01.ipq8074
-fi
+# his tools expect ~/openwrt-nss (the tree) and ~/ckb01 (his files)
+ln -sfn "$PWD/openwrt" ~/openwrt-nss
+ln -sfn "$PWD/his" ~/ckb01
 
-# 3. MHI patches, DTS fix, heartbeat package, Wi-Fi enablement
-cp patches/0995-mhi.patch openwrt/target/linux/qualcommax/patches-6.18/
-cp patches/0996-mhi-pci_generic-ckb01-no-runtime-pm.patch openwrt/target/linux/qualcommax/patches-6.18/
-git -C openwrt apply "$PWD/patches/0997-ckb01-dts-msi-gicv2m.patch"
+# 2. feeds
+(cd openwrt && ./scripts/feeds update -a && ./scripts/feeds install -a)
+
+# 3. his tree diff (device, config-6.6 pinning, caldata, 02_network, init hook)
+git -C openwrt apply "$PWD/his/openwrt/openwrt-tree.diff"
+# D1: ckb01-vendord cannot be built from published materials; drop it
+sed -i 's/ ckb01-vendord//' openwrt/target/linux/qualcommax/image/ipq807x.mk
+
+# 4. NSS port (DTS, ckb01-wifi package, config pinning)
+python3 his/tools/apply_nss.py
+
+# 5. kernel patches (0980/0981/0982 already exist in the qosmio tree)
+cp his/patches/0995-mhi-pci_generic-add-IP_SW0-channels.patch \
+   his/patches/0996-0-net-disable-fraglist-GRO-by-default.patch \
+   his/patches/0996-1-net-gso-fix-tcp-fraglist-segmentation-null-deref.patch \
+   his/patches/0997-mhi-pci_generic-ckb01-no-runtime-pm.patch \
+   openwrt/target/linux/qualcommax/patches-6.6/
+
+# 6. heartbeat package (his fixed rel-13)
 rm -rf openwrt/package/ckb01-heartbeat
-cp -r package/ckb01-heartbeat openwrt/package/
-python3 tools/apply_wifi.py openwrt work/board-oppo_ckb01.ipq8074
+cp -r his/openwrt/ckb01-heartbeat openwrt/package/
 
-# Rootfs overlay (preinit heartbeat launcher, settings restore/save
-# via the modem, oatp bundle, inittab) — the out28 production file set
-rm -rf openwrt/files
-cp -r files openwrt/files
-
-# 4. Configure and build
-cp config.seed openwrt/.config
+# 7. configure and build
+cat > openwrt/.config <<'EOF'
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq807x=y
+CONFIG_TARGET_qualcommax_ipq807x_DEVICE_oppo_ckb01=y
+EOF
 make -C openwrt defconfig
 make -C openwrt download -j"$JOBS"
 make -C openwrt -j"$JOBS"
 
+mkdir -p out
 cp openwrt/bin/targets/qualcommax/ipq807x/*oppo_ckb01*initramfs*uImage.itb out/uImage-initramfs.itb
-cp openwrt/bin/targets/qualcommax/ipq807x/*oppo_ckb01*squashfs-sysupgrade.bin out/sysupgrade.bin || true
 ls -la out/

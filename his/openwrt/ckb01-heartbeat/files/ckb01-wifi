@@ -1,0 +1,27 @@
+#!/bin/sh /etc/rc.common
+
+# The initramfs has no /etc/config/wireless, so hostapd starts with no
+# interfaces and `iw dev` stays empty.  Generate a default config from the
+# detected phys (same as `wifi config` on a fresh OpenWrt), enable every
+# radio (wifi config leaves them disabled) and bring them up.
+START=99
+
+start() {
+	if [ ! -s /etc/config/wireless ]; then
+		wifi config
+		logger -t ckb01-wifi "generated /etc/config/wireless"
+	fi
+
+	changed=0
+	for r in $(uci show wireless 2>/dev/null | sed -n 's/^wireless\.\(radio[0-9]*\)=.*/\1/p'); do
+		if [ "$(uci -q get wireless.$r.disabled)" != "0" ]; then
+			uci set wireless.$r.disabled='0'
+			changed=1
+		fi
+	done
+	[ "$changed" = "1" ] && uci commit wireless
+
+	wifi up
+	sleep 3
+	logger -t ckb01-wifi "wifi up done: $(iw dev 2>/dev/null | awk '/Interface/{print $2}' | tr '\n' ' ')"
+}

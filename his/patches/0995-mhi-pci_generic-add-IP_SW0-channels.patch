@@ -1,0 +1,48 @@
+From: OpenWrt CKB01 <noreply@example.invalid>
+Subject: [PATCH] bus: mhi: pci_generic: use the qcom v1 SDX55 config for CKB01
+
+The CKB01 modem matches the Foxconn SDX55 entry, whose channel set
+(LOOPBACK, DIAG, MBIM, DUN) does not match the modem's firmware. The
+stock host configuration (ipq807x-hk09.dts, qcom,mhi@0) uses QMI0/1,
+IPCR, IP_CTRL, IP_SW0 (46/47), IP_HW0 (100/101) and mhi,timeout=60000.
+
+Use the existing qcom v1 channel/event layout (IP_SW0 on the 64 element
+software rings 2/3, IP_HW0 on hardware rings 4/5) with the 60 s timeout.
+IP_SW0 provides mhi_swip0 for the SDX55 SysDaemon heartbeat. Placing
+IP_SW0 on 256 or 1024 element rings 4/5, as the stock DT does, made the
+modem's mhi_dev run out of event ring space and panic after boot.
+
+--- a/drivers/bus/mhi/host/pci_generic.c	2026-11-21 01:30:17.377203530 +0000
++++ b/drivers/bus/mhi/host/pci_generic.c	2026-11-21 01:30:17.377203530 +0000
+@@ -411,6 +411,22 @@
+ 	.event_cfg = mhi_foxconn_sdx55_events,
+ };
+ 
++/*
++ * OPPO CKB01 (SoftBank Air 5): the SDX55 firmware matches the Foxconn
++ * entry (17cb:0306 sub 17cb:010c) but is the Qualcomm reference firmware.
++ * Its stock host configuration has QMI (14/15), IPCR (20/21), IP_SW0
++ * (46/47) and IP_HW0 (100/101), i.e. the qcom v1 channel set, and a 60 s
++ * controller timeout (mhi,timeout = 60000).
++ */
++static const struct mhi_controller_config modem_ckb01_sdx55_config = {
++	.max_channels = 128,
++	.timeout_ms = 60000,
++	.num_channels = ARRAY_SIZE(modem_qcom_v1_mhi_channels),
++	.ch_cfg = modem_qcom_v1_mhi_channels,
++	.num_events = ARRAY_SIZE(modem_qcom_v1_mhi_events),
++	.event_cfg = modem_qcom_v1_mhi_events,
++};
++
+ static const struct mhi_pci_dev_info mhi_foxconn_sdx24_info = {
+ 	.name = "foxconn-sdx24",
+ 	.config = &modem_foxconn_sdx55_config,
+@@ -424,7 +440,7 @@
+ 	.name = "foxconn-sdx55",
+ 	.fw = "qcom/sdx55m/sbl1.mbn",
+ 	.edl = "qcom/sdx55m/edl.mbn",
+-	.config = &modem_foxconn_sdx55_config,
++	.config = &modem_ckb01_sdx55_config,
+ 	.bar_num = MHI_PCI_DEFAULT_BAR_NUM,
+ 	.dma_data_width = 32,
+ 	.mru_default = 32768,

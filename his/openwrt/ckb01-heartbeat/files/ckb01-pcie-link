@@ -1,0 +1,96 @@
+#!/bin/sh
+# ckb01-pcie-link: bring the SDX55 PCIe link up even when the modem is late.
+#
+# The SDX55 enables its PCIe endpoint about 60 s after its own power-on, but
+# qcom-pcie tries the link only once at probe ("Phy link never came up") and
+# never enumerates the modem afterwards. Without the modem there is no IP_SW0
+# heartbeat and the modem reboots the board ~130 s later.
+#
+# The controller keeps the LTSSM running, so the link trains by itself once the
+# modem is ready; only enumeration is missing. This script:
+#   1. drives ap2mdm (GPIO 26, stock DTB) high = "AP is up", as the stock host
+#   2. waits for mdm2ap (GPIO 25) and/or the modem to appear
+#   3. if 0000:01:00.0 is still missing, removes the root port and rescans the
+#      bus (re-assigns the bridge windows) until the modem shows up
+#
+#   ckb01-pcie-link            run once (init starts it in the background)
+#   ckb01-pcie-link status     print GPIO 25/26 and PCI state
+#
+# Settings (override in /etc/ckb01-pcie-link.conf):
+AP2MDM=26           # stock DTB: ap2mdm
+MDM2AP=25           # stock DTB: mdm2ap
+AP2MDM_DRIVE=1      # 1 = drive ap2mdm high, 0 = leave it alone (only log)
+TIMEOUT=150         # seconds to keep trying
+STEP=5
+[ -f /etc/ckb01-pcie-link.conf ] && . /etc/ckb01-pcie-link.conf
+
+MODEM=/sys/bus/pci/devices/0000:01:00.0
+RP=/sys/bus/pci/devices/0000:00:00.0
+LOG="logger -t ckb01-pcie-link"
+
+# Linux GPIO number of TLMM pin N (TLMM is the gpiochip at 1000000.pinctrl)
+tlmm_base() {
+	for c in /sys/class/gpio/gpiochip*; do
+		case "$(cat "$c/label" 2>/dev/null)" in
+		*1000000.pinctrl*|*tlmm*) cat "$c/base"; return 0 ;;
+		esac
+	done
+	return 1
+}
+
+gpio_path() { # gpio_path PIN -> exported sysfs dir
+	_n=$(( BASE + $1 ))
+	[ -d /sys/class/gpio/gpio$_n ] || echo $_n > /sys/class/gpio/export 2>/dev/null
+	[ -d /sys/class/gpio/gpio$_n ] && echo /sys/class/gpio/gpio$_n
+}
+
+gpio_get() { _p=$(gpio_path "$1") && cat "$_p/value" 2>/dev/null || echo "?"; }
+
+modem_present() { [ -e "$MODEM" ]; }
+
+status() {
+	echo "mdm2ap(GPIO$MDM2AP)=$(gpio_get $MDM2AP) ap2mdm(GPIO$AP2MDM)=$(gpio_get $AP2MDM)"
+	modem_present && echo "modem: present ($(cat $MODEM/vendor):$(cat $MODEM/device))" || echo "modem: missing"
+}
+
+BASE=$(tlmm_base) || { $LOG "TLMM gpiochip not found, GPIO handling skipped"; BASE=""; }
+
+if [ "$1" = status ]; then
+	[ -n "$BASE" ] && status || { modem_present && echo "modem: present" || echo "modem: missing"; }
+	exit 0
+fi
+
+if [ -n "$BASE" ]; then
+	$LOG "boot: mdm2ap=$(gpio_get $MDM2AP) ap2mdm=$(gpio_get $AP2MDM) (TLMM base $BASE)"
+	if [ "$AP2MDM_DRIVE" = 1 ] && _p=$(gpio_path $AP2MDM); then
+		echo high > "$_p/direction" && $LOG "ap2mdm driven high"
+	fi
+	_p=$(gpio_path $MDM2AP) && echo in > "$_p/direction" 2>/dev/null
+fi
+
+if modem_present; then
+	$LOG "modem enumerated at boot, nothing to do"
+	exit 0
+fi
+
+$LOG "modem missing (link was not up at probe), waiting up to ${TIMEOUT}s"
+t=0
+last=""
+while [ $t -lt $TIMEOUT ]; do
+	if [ -n "$BASE" ]; then
+		v=$(gpio_get $MDM2AP)
+		[ "$v" != "$last" ] && $LOG "t=${t}s mdm2ap=$v" && last=$v
+	fi
+	# re-enumerate: drop the root port (and its stale bridge windows), rescan
+	[ -e "$RP/remove" ] && echo 1 > "$RP/remove" 2>/dev/null
+	echo 1 > /sys/bus/pci/rescan 2>/dev/null
+	sleep 1
+	if modem_present; then
+		$LOG "modem enumerated after ${t}s: $(cat $MODEM/vendor):$(cat $MODEM/device)"
+		exit 0
+	fi
+	sleep $STEP
+	t=$(( t + STEP + 1 ))
+done
+$LOG "modem still missing after ${TIMEOUT}s"
+exit 1

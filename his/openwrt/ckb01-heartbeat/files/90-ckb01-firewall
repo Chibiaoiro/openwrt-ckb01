@@ -1,0 +1,15 @@
+#!/bin/sh
+# SDX55 SysDaemon connects to 169.254.10.1:19888 over mhi_swip0 (stock monitor,
+# ActType=reboot, StartTime=90s). fw4's input policy is drop for devices that
+# are in no zone, so give the MHI link its own zone that accepts input.
+uci -q get firewall.ckb01_sdx >/dev/null && exit 0
+uci -q batch <<'UCI'
+set firewall.ckb01_sdx=zone
+set firewall.ckb01_sdx.name='sdx'
+add_list firewall.ckb01_sdx.device='mhi_swip0'
+set firewall.ckb01_sdx.input='ACCEPT'
+set firewall.ckb01_sdx.output='ACCEPT'
+set firewall.ckb01_sdx.forward='REJECT'
+commit firewall
+UCI
+exit 0

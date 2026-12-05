@@ -1,0 +1,19 @@
+#!/bin/sh
+# IPv4-over-IPv6 (IPIP6) tunnel to the SoftBank peer, on lan2.
+. /etc/ckb01-uplink.conf
+[ -n "$PEER_IPV6" ] && [ -n "$LOCAL_IPV6" ] && [ -n "$LOCAL_IPV4" ] || exit 0
+DEV=lan2
+i=0
+while [ $i -lt 60 ]; do
+	[ "$(cat /sys/class/net/$DEV/carrier 2>/dev/null)" = "1" ] && break
+	sleep 2; i=$((i+1))
+done
+ip -6 addr replace "$LOCAL_IPV6/128" dev $DEV nodad
+ip -6 tunnel del v6tun0 2>/dev/null
+ip -6 tunnel add v6tun0 mode ipip6 remote "$PEER_IPV6" local "$LOCAL_IPV6" dev $DEV encaplimit none
+ip addr replace "$LOCAL_IPV4/32" dev v6tun0
+ip link set dev v6tun0 mtu 1452 up
+# crash root cause: fraglist-GRO skbs from the tunnel GRO cell crash tcp4_gso_segment when forwarded
+ethtool -K v6tun0 rx-gro-list off >/dev/null 2>&1
+ip route replace default dev v6tun0 table 300
+/usr/sbin/ckb01-split-setup

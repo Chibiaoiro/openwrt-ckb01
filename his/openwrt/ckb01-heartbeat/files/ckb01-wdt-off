@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+
+START=99
+
+start() {
+	# procd opens /dev/watchdog unconditionally at init. Stop it so that a
+	# kernel hang cannot silently reset the board while we debug the X55 path.
+	# (This is a debug aid, not a permanent configuration.)
+	before=$(ubus call system watchdog 2>/dev/null)
+	ubus call system watchdog '{"magicclose": true, "stop": true}' >/dev/null 2>&1
+	sleep 1
+	after=$(ubus call system watchdog 2>/dev/null)
+	state=$(cat /sys/class/watchdog/watchdog0/state 2>/dev/null)
+
+	logger -t ckb01-wdt "watchdog before: $before"
+	logger -t ckb01-wdt "watchdog after: $after"
+	logger -t ckb01-wdt "watchdog0 state: $state"
+}
+
+stop() {
+	:
+}
