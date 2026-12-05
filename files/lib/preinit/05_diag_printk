@@ -1,0 +1,6 @@
+diag_printk() {
+	echo 8 > /proc/sys/kernel/printk 2>/dev/null
+	echo "DIAG: printk raised to 8"
+}
+
+boot_hook_add preinit_main diag_printk

@@ -1,0 +1,72 @@
+#!/bin/sh /etc/rc.common
+# CKB01: restore settings at boot.
+# Primary store: the modem's own filesystem, reached through the
+# stock oatprsync channel (the modem is always present: it hosts the
+# boot image). Archive: /data/ckb01-settings.tgz on the modem's
+# persistent usrfs volume. The modem's oatp service comes up in
+# parallel with us, so probe with retries for up to ~60 s.
+# Fallback: the out27-era archive on the USB boot stick, so settings
+# saved before the migration are picked up once and can then be
+# re-saved to the modem with ckb01-save.
+START=12
+
+OATPC=/usr/sbin/oatprsync
+export LD_LIBRARY_PATH=/usr/lib/oatp
+MODEM=169.254.10.2
+ARCHIVE=/data/ckb01-settings.tgz
+
+find_boot_part() {
+	local d size part
+	for d in /sys/block/sd*; do
+		size=$(cat "$d/size" 2>/dev/null)
+		[ -n "$size" ] && [ "$size" -gt 1000000 ] || continue
+		part="/dev/${d##*/}1"
+		[ -b "$part" ] || continue
+		echo "$part"
+		return 0
+	done
+	return 1
+}
+
+restore_tgz() {
+	# $1 = path to a .tgz on the local fs
+	tar -tzf "$1" >/dev/null 2>&1 || return 1
+	tar -xzf "$1" -C / 2>/dev/null
+}
+
+start() {
+	local i part
+	# --- primary: modem archive ---
+	for i in $(seq 1 20); do
+		rm -f /tmp/ckb01-md5 /tmp/ckb01-settings.tgz
+		$OATPC -e $MODEM "md5sum $ARCHIVE > /tmp/ckb01-md5 2>/dev/null" 2>/dev/null
+		$OATPC -g $MODEM /tmp/ckb01-md5 /tmp/ckb01-md5 2>/dev/null
+		if [ -s /tmp/ckb01-md5 ] && grep -q '^[0-9a-f]' /tmp/ckb01-md5; then
+			if $OATPC -g $MODEM /tmp/ckb01-settings.tgz $ARCHIVE 2>/dev/null && \
+			   [ "$(md5sum /tmp/ckb01-settings.tgz 2>/dev/null | cut -d' ' -f1)" = "$(cut -d' ' -f1 /tmp/ckb01-md5)" ] && \
+			   restore_tgz /tmp/ckb01-settings.tgz; then
+				logger -t ckb01-settings "settings restored from modem archive"
+				return 0
+			fi
+			logger -t ckb01-settings "modem archive present but restore failed, trying stick"
+			break
+		fi
+		sleep 3
+	done
+	# --- fallback: boot stick (migration path) ---
+	part=
+	for i in 1 2 3 4 5; do
+		part=$(find_boot_part) && break
+		sleep 1
+	done
+	[ -n "$part" ] || { logger -t ckb01-settings "no settings archive found (modem or stick)"; return 0; }
+	mkdir -p /mnt/ckb01sys
+	if mount -t vfat -o ro "$part" /mnt/ckb01sys 2>/dev/null; then
+		if [ -f /mnt/ckb01sys/ckb01-settings.tgz ] && restore_tgz /mnt/ckb01sys/ckb01-settings.tgz; then
+			logger -t ckb01-settings "settings restored from boot stick ($part); re-save with ckb01-save to migrate to the modem"
+		else
+			logger -t ckb01-settings "no usable settings archive on boot stick"
+		fi
+		umount /mnt/ckb01sys
+	fi
+}

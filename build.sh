@@ -38,6 +38,11 @@ rm -rf openwrt/package/ckb01-heartbeat
 cp -r package/ckb01-heartbeat openwrt/package/
 python3 tools/apply_wifi.py openwrt work/board-oppo_ckb01.ipq8074
 
+# Rootfs overlay (preinit heartbeat launcher, settings restore/save
+# via the modem, oatp bundle, inittab) — the out28 production file set
+rm -rf openwrt/files
+cp -r files openwrt/files
+
 # 4. Configure and build
 cp config.seed openwrt/.config
 make -C openwrt defconfig
