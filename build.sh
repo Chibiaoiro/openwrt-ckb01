@@ -22,6 +22,10 @@ fi
 git -C openwrt fetch -q --depth 1 origin "$PIN"
 git -C openwrt checkout -q FETCH_HEAD
 
+# Host cmake 3.29.5 is too old for the current LuCI feed
+# (rpcd-mod-luci requires >= 3.31); bump tools/cmake to 3.31.6
+git -C openwrt apply "$PWD/host-patches/0001-tools-cmake-bump-3.31.6.patch"
+
 # his tools expect ~/openwrt-nss (the tree) and ~/ckb01 (his files)
 ln -sfn "$PWD/openwrt" ~/openwrt-nss
 ln -sfn "$PWD/his" ~/ckb01

@@ -26,3 +26,7 @@ Deviations from his recipe:
 - D4: his rel-13 heartbeat package is used as-is, including his SSH
   authorized_keys and helper scripts (package fidelity; they do not
   affect the modem/heartbeat path).
+- D5: host tools/cmake is bumped 3.29.5 -> 3.31.6
+  (host-patches/0001-tools-cmake-bump-3.31.6.patch). The current LuCI
+  feed's rpcd-mod-luci requires CMake >= 3.31; without this the build
+  dies at configure time. Same fix as the local replication tree.
