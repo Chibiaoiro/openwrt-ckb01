@@ -30,7 +30,21 @@ git -C openwrt apply "$PWD/host-patches/0001-tools-cmake-bump-3.31.6.patch"
 ln -sfn "$PWD/openwrt" ~/openwrt-nss
 ln -sfn "$PWD/his" ~/ckb01
 
-# 2. feeds
+# 2. feeds — packages/luci pinned to the base tree's era (D6 in NSS.md).
+#    The base pin is dated 2024-07-13; tracking feed HEAD skews against
+#    it (current luci-base fails to build, current LuCI wants a far
+#    newer ucode than the base ships). The pins below are the last
+#    master commits on or before the base pin's commit date.
+#    routing/telephony/nss_packages/sqm_scripts_nss stay as in the
+#    tree's feeds.conf.default.
+cat > openwrt/feeds.conf <<'EOF'
+src-git packages https://git.openwrt.org/feed/packages.git^73a8f7298799c7752a09ec01fa35ea31f004d675
+src-git luci https://git.openwrt.org/project/luci.git^6ca4cc328bb689eed37dae8f6eeed40868192538
+src-git routing https://git.openwrt.org/feed/routing.git
+src-git telephony https://git.openwrt.org/feed/telephony.git
+src-git nss_packages https://github.com/qosmio/nss-packages.git;NSS-12.5-K6.x
+src-git sqm_scripts_nss https://github.com/qosmio/sqm-scripts-nss.git
+EOF
 (cd openwrt && ./scripts/feeds update -a && ./scripts/feeds install -a)
 
 # 3. his tree diff (device, config-6.6 pinning, caldata, 02_network, init hook)

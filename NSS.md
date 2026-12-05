@@ -30,3 +30,18 @@ Deviations from his recipe:
   (host-patches/0001-tools-cmake-bump-3.31.6.patch). The current LuCI
   feed's rpcd-mod-luci requires CMake >= 3.31; without this the build
   dies at configure time. Same fix as the local replication tree.
+  (Kept after D6; the era-pinned LuCI no longer needs it, but the
+  bump is harmless against the 2024 base.)
+- D6: the `packages` and `luci` feeds are pinned in feeds.conf
+  (written by build.sh) to the last master commits on or before the
+  base pin's commit date (50e0bdc, 2024-07-13):
+  packages 73a8f7298799c7752a09ec01fa35ea31f004d675 (2024-07-13),
+  luci 6ca4cc328bb689eed37dae8f6eeed40868192538 (2024-07-10).
+  Tracking feed HEAD against the 2024 base is a generation skew:
+  Actions run 47508091251 died at package/feeds/luci/luci-base —
+  reproduced locally with -j1 V=s as the host `ucode` failing to
+  load libucode.so.20230711 while luci-base compiles its .ut
+  templates, and current LuCI additionally requires ucode
+  >= 2026.02.27 where the base ships 2024.07.11. routing,
+  telephony, nss_packages and sqm_scripts_nss remain unpinned,
+  as in the tree's feeds.conf.default.
