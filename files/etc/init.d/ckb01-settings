@@ -18,11 +18,22 @@
 # up to ~4 minutes and logs progress to /tmp/ckb01-settings.log.
 # When the restore finishes (success or not), the flag file
 # /tmp/ckb01-settings.done is touched; ckb01-apps waits for it.
-# After the restore, dnsmasq is restarted once: it generates its
-# config from /etc/config and the network state at its own start
-# time, which races this restore — when it loses, it comes up
-# DNS-only (no DHCP range, nothing on UDP 67) and nothing ever
-# reloads it (observed on the 1.0.1 first boot, 2026-12-06).
+# After the restore, the network stack and dnsmasq are refreshed:
+# both are configured from /etc/config at their own start time,
+# which races this restore.
+# - netifd keeps running the image's built-in network config, so
+#   interfaces that only exist in the restored config (wan, wg0 in
+#   the wall-outlet layout) never come up (observed 2026-12-06:
+#   after a power cycle the box had no WAN until a manual ifup).
+# - dnsmasq generates its config from /etc/config and the network
+#   state; when it loses the race it comes up DNS-only (no DHCP
+#   range, nothing on UDP 67) and nothing ever reloads it
+#   (observed on the 1.0.1 first boot, 2026-12-06). A plain restart
+#   is not enough either: if the old instance is still alive, the
+#   new one refuses DHCP duty ("found already running DHCP-server
+#   on interface 'br-lan' refusing to start", observed 2026-12-06),
+#   so the refresh stops dnsmasq, waits for it to exit, then
+#   starts it again.
 # Archives carry a release stamp (ckb01-release.stamp at the archive
 # root). A stamp that differs from the running release is logged as
 # a warning; the archive is restored anyway.
@@ -131,13 +142,25 @@ restore_all() {
 	fi
 }
 
-refresh_dnsmasq() {
-	# Regenerate dnsmasq's config now that the restore has settled
-	# /etc/config and the network is up (see the header note). If
-	# dnsmasq has not had its first start yet this simply starts it;
-	# the later rcS start is then a no-op.
+refresh_network() {
+	# Apply the restored configuration now that it has settled
+	# (see the header note): restart the network so interfaces
+	# that only exist in the restored config come up, then cycle
+	# dnsmasq with a full stop so its replacement does not refuse
+	# DHCP duty while the old instance is still exiting.
+	local n
+	if [ -x /etc/init.d/network ]; then
+		/etc/init.d/network restart 2>/dev/null
+		log "network restarted after settings restore"
+	fi
 	if [ -x /etc/init.d/dnsmasq ]; then
-		/etc/init.d/dnsmasq restart 2>/dev/null
+		/etc/init.d/dnsmasq stop 2>/dev/null
+		n=0
+		while pidof dnsmasq >/dev/null 2>&1 && [ $n -lt 10 ]; do
+			sleep 1
+			n=$((n + 1))
+		done
+		/etc/init.d/dnsmasq start 2>/dev/null
 		log "dnsmasq restarted after settings restore"
 	fi
 }
@@ -146,5 +169,5 @@ start() {
 	# Detached: do not block rcS while waiting for the modem's
 	# oatp service to come up. The done flag is touched on every
 	# exit path so ckb01-apps can proceed.
-	( restore_all; refresh_dnsmasq; touch /tmp/ckb01-settings.done ) </dev/null >/dev/null 2>&1 &
+	( restore_all; refresh_network; touch /tmp/ckb01-settings.done ) </dev/null >/dev/null 2>&1 &
 }
