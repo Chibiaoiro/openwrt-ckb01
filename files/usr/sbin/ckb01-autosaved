@@ -15,6 +15,16 @@ logger -t ckb01-autosave "watcher started (interval ${INTERVAL}s)"
 
 while true; do
 	sleep $INTERVAL
+	# The clock starts at 1970 and only becomes real once NTP syncs.
+	# Restored files carry real-world (2026) mtimes, so while the
+	# clock is unsynchronized every target looks permanently "newer"
+	# than the stamp and a save would fire every interval. Skip the
+	# check until the clock is sane; one settling save may fire right
+	# after sync, which is harmless.
+	if [ "$(date +%Y)" -lt 2025 ]; then
+		touch "$STAMP"
+		continue
+	fi
 	if [ -n "$(find $TARGETS -type f -newer "$STAMP" 2>/dev/null | head -1)" ]; then
 		if mkdir "$LOCK" 2>/dev/null; then
 			logger -t ckb01-autosave "changes detected, saving"
