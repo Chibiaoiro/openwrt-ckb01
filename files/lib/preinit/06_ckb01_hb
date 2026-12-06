@@ -13,13 +13,15 @@
 # here is REMOVED. The serial console is served by inittab's
 # askconsole -> /usr/libexec/login.sh, which requires the root
 # password once one is set (stock OpenWrt behaviour).
-
+#
+# Release 1.0: no console output from this hook at all; the daemon
+# itself logs to syslog only.
 
 ckb01_detach() {
 	# $1 = flag file, $2 = service script
 	[ -f "$1" ] && return 0
 	touch "$1"
-	( setsid "$2" < /dev/null > /dev/console 2>&1 & )
+	( setsid "$2" < /dev/null > /dev/null 2>&1 & )
 }
 
 ckb01_hb_launch() {

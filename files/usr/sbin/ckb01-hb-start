@@ -2,8 +2,10 @@
 # CKB01 heartbeat daemon launcher. Started from preinit via
 # 06_ckb01_hb's detach trampoline (own session, stdio redirected),
 # so nothing here keeps preinit's shell or procd waiting.
-exec < /dev/null > /dev/console 2>&1
+# Release behaviour: the daemon logs to syslog only, so stdio goes
+# to /dev/null and the serial console stays quiet.
+exec < /dev/null > /dev/null 2>&1
 modprobe mhi_pci_generic
 modprobe mhi_net
 rm -f /etc/rc.d/S95ckb01-hb
-exec /usr/sbin/ckb01-hb -v
+exec /usr/sbin/ckb01-hb

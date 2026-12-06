@@ -16,4 +16,7 @@ CONFIG_PACKAGE_kmod-fs-vfat=y
 CONFIG_PACKAGE_libqmi=y
 CONFIG_PACKAGE_qmi-utils=y
 CONFIG_PACKAGE_uqmi=y
+CONFIG_PACKAGE_libmbim=y
+CONFIG_PACKAGE_mbim-utils=y
+CONFIG_PACKAGE_lpac=y
 CONFIG_PACKAGE_libffi=y

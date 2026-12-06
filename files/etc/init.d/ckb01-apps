@@ -1,0 +1,24 @@
+#!/bin/sh /etc/rc.common
+# CKB01: start user apps installed under /opt/apps (design-A app
+# persistence: apps live in the settings archive and are restored
+# to /opt/apps by ckb01-settings). Each app ships an executable
+# start.sh in its own directory, /opt/apps/<name>/start.sh.
+# Runs detached and waits (bounded, ~2 minutes) for the settings
+# restore to finish, so boot is never blocked; if there is no
+# /opt/apps it exits silently.
+START=99
+
+start() {
+	(
+		i=0
+		while [ ! -f /tmp/ckb01-settings.done ] && [ $i -lt 40 ]; do
+			sleep 3
+			i=$((i + 1))
+		done
+		[ -d /opt/apps ] || exit 0
+		for d in /opt/apps/*/; do
+			[ -f "${d}start.sh" ] || continue
+			( sh "${d}start.sh" ) >>/tmp/ckb01-apps.log 2>&1 &
+		done
+	) </dev/null >/dev/null 2>&1 &
+}

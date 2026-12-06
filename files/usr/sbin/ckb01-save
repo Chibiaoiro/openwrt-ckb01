@@ -2,6 +2,11 @@
 # CKB01: save settings to the modem's filesystem via oatprsync.
 # Archive: /data/ckb01-settings.tgz on the modem's persistent usrfs
 # volume; the previous archive is kept as ckb01-settings.tgz.bak.
+# Contents: /etc configuration, credentials, dropbear host keys,
+# /opt/apps (user apps, design-A persistence) and a release stamp
+# (ckb01-release.stamp at the archive root, copied from
+# /etc/ckb01-release) so the restore side can warn when an archive
+# was saved by a different release.
 # The upload is verified with a modem-side md5sum before success is
 # reported.
 set -e
@@ -11,9 +16,19 @@ export LD_LIBRARY_PATH=/usr/lib/oatp
 MODEM=169.254.10.2
 ARCHIVE=/data/ckb01-settings.tgz
 
-cd /
-rm -f /tmp/ckb01-settings.new
-tar -czf /tmp/ckb01-settings.new etc/config etc/passwd etc/shadow etc/group etc/dropbear 2>/dev/null || true
+STAGE=/tmp/ckb01-stage
+rm -rf $STAGE /tmp/ckb01-settings.new
+mkdir -p $STAGE/etc
+cp -a /etc/config /etc/passwd /etc/shadow /etc/group /etc/dropbear $STAGE/etc/ 2>/dev/null || true
+if [ -d /opt/apps ]; then
+	mkdir -p $STAGE/opt
+	cp -a /opt/apps $STAGE/opt/
+fi
+if [ -f /etc/ckb01-release ]; then
+	cp /etc/ckb01-release $STAGE/ckb01-release.stamp
+fi
+tar -czf /tmp/ckb01-settings.new -C $STAGE . 2>/dev/null || true
+rm -rf $STAGE
 [ -s /tmp/ckb01-settings.new ] || { echo "ckb01-save: failed to build archive" >&2; exit 1; }
 local_md5=$(md5sum /tmp/ckb01-settings.new | cut -d' ' -f1)
 

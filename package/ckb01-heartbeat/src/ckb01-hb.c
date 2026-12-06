@@ -29,6 +29,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <syslog.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -67,19 +68,14 @@ static int verbose;
 static int ip_ready;
 static unsigned long hb_ok;
 
+/* Release logging: syslog only, never the serial console. */
 static void logmsg(const char *fmt, ...)
 {
 	va_list ap;
-	time_t now = time(NULL);
-	struct tm tm;
 
-	localtime_r(&now, &tm);
-	printf("%02d:%02d:%02d ", tm.tm_hour, tm.tm_min, tm.tm_sec);
 	va_start(ap, fmt);
-	vprintf(fmt, ap);
+	vsyslog(LOG_INFO, fmt, ap);
 	va_end(ap);
-	putchar('\n');
-	fflush(stdout);
 }
 
 static int iface_addr(const char *ifname, char *buf, size_t buflen)
@@ -414,6 +410,8 @@ int main(int argc, char **argv)
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = SIG_IGN;
 	sigaction(SIGPIPE, &sa, NULL);
+
+	openlog("ckb01-hb", LOG_PID, LOG_DAEMON);
 
 	logmsg("starting: %s %s/24 <-> %s:%d, every %ds",
 	       IFACE, LOCAL_IP, PEER_IP, PORT, INTERVAL);

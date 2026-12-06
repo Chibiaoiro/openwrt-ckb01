@@ -4,20 +4,30 @@
 # stock oatprsync channel (the modem is always present: it hosts the
 # boot image). Archive: /data/ckb01-settings.tgz on the modem's
 # persistent usrfs volume. The modem's oatp service comes up in
-# parallel with us, so probe with retries for up to ~60 s.
-# Fallback: the out27-era archive on the USB boot stick, so settings
-# saved before the migration are picked up once and can then be
-# re-saved to the modem with ckb01-save.
+# parallel with us, so probe with retries. If the main archive is
+# present but fails verification or extraction (e.g. a power cut
+# corrupted it while a ckb01-save was in flight), the previous
+# generation kept by ckb01-save, /data/ckb01-settings.tgz.bak, is
+# tried with the same procedure before anything else. Last resort:
+# the out27-era archive on the USB boot stick, so settings saved
+# before the migration are picked up once and can then be re-saved
+# to the modem with ckb01-save.
 # The modem's oatprsyncd is an application-layer service and starts
 # much later than the heartbeat daemon (observed: not ready within
 # the original 20x3s probe window), so the probe runs detached for
 # up to ~4 minutes and logs progress to /tmp/ckb01-settings.log.
+# When the restore finishes (success or not), the flag file
+# /tmp/ckb01-settings.done is touched; ckb01-apps waits for it.
+# Archives carry a release stamp (ckb01-release.stamp at the archive
+# root). A stamp that differs from the running release is logged as
+# a warning; the archive is restored anyway.
 START=12
 
 OATPC=/usr/sbin/oatprsync
 export LD_LIBRARY_PATH=/usr/lib/oatp
 MODEM=169.254.10.2
 ARCHIVE=/data/ckb01-settings.tgz
+ARCHIVE_BAK=/data/ckb01-settings.tgz.bak
 LOGF=/tmp/ckb01-settings.log
 
 log() {
@@ -40,25 +50,60 @@ find_boot_part() {
 
 restore_tgz() {
 	# $1 = path to a .tgz on the local fs
+	local stamp ver
 	tar -tzf "$1" >/dev/null 2>&1 || return 1
+	# Release stamp check: warn (but still restore) when the archive
+	# was saved by a different release, or carries no stamp at all
+	# (pre-1.0 archives).
+	rm -rf /tmp/ckb01-stamp
+	mkdir -p /tmp/ckb01-stamp
+	tar -xzf "$1" -C /tmp/ckb01-stamp ./ckb01-release.stamp 2>/dev/null || \
+		tar -xzf "$1" -C /tmp/ckb01-stamp ckb01-release.stamp 2>/dev/null
+	stamp=$(head -n1 /tmp/ckb01-stamp/ckb01-release.stamp 2>/dev/null)
+	rm -rf /tmp/ckb01-stamp
+	ver=$(head -n1 /etc/ckb01-release 2>/dev/null)
+	if [ -n "$ver" ]; then
+		if [ -z "$stamp" ]; then
+			log "warning: settings archive has no release stamp (running: $ver); restoring anyway"
+		elif [ "$stamp" != "$ver" ]; then
+			log "warning: settings archive is from '$stamp', running '$ver'; restoring anyway"
+		fi
+	fi
 	tar -xzf "$1" -C / 2>/dev/null
+}
+
+restore_from_modem() {
+	# $1 = archive path on the modem, $2 = local temp file.
+	# Same procedure for the main archive and its .bak: fetch the
+	# modem-side md5, download, verify the md5, then check + extract
+	# (tar integrity is checked inside restore_tgz).
+	rm -f /tmp/ckb01-md5 "$2"
+	$OATPC -e $MODEM "md5sum $1 > /tmp/ckb01-md5 2>/dev/null" 2>/dev/null
+	$OATPC -g $MODEM /tmp/ckb01-md5 /tmp/ckb01-md5 2>/dev/null
+	[ -s /tmp/ckb01-md5 ] && grep -q '^[0-9a-f]' /tmp/ckb01-md5 || return 1
+	$OATPC -g $MODEM "$2" "$1" 2>/dev/null || return 1
+	[ "$(md5sum "$2" 2>/dev/null | cut -d' ' -f1)" = "$(cut -d' ' -f1 /tmp/ckb01-md5)" ] || return 1
+	restore_tgz "$2"
 }
 
 restore_all() {
 	local i part
-	# --- primary: modem archive ---
+	# --- primary: modem archive, then its .bak ---
 	for i in $(seq 1 80); do
-		rm -f /tmp/ckb01-md5 /tmp/ckb01-settings.tgz
+		rm -f /tmp/ckb01-md5
 		$OATPC -e $MODEM "md5sum $ARCHIVE > /tmp/ckb01-md5 2>/dev/null" 2>/dev/null
 		$OATPC -g $MODEM /tmp/ckb01-md5 /tmp/ckb01-md5 2>/dev/null
 		if [ -s /tmp/ckb01-md5 ] && grep -q '^[0-9a-f]' /tmp/ckb01-md5; then
-			if $OATPC -g $MODEM /tmp/ckb01-settings.tgz $ARCHIVE 2>/dev/null && \
-			   [ "$(md5sum /tmp/ckb01-settings.tgz 2>/dev/null | cut -d' ' -f1)" = "$(cut -d' ' -f1 /tmp/ckb01-md5)" ] && \
-			   restore_tgz /tmp/ckb01-settings.tgz; then
+			if restore_from_modem $ARCHIVE /tmp/ckb01-settings.tgz; then
 				log "settings restored from modem archive (attempt $i)"
 				return 0
 			fi
-			log "modem archive present but restore failed, trying stick"
+			log "main modem archive present but restore failed, trying backup archive (.bak)"
+			if restore_from_modem $ARCHIVE_BAK /tmp/ckb01-settings-bak.tgz; then
+				log "settings restored from modem backup archive (.bak)"
+				return 0
+			fi
+			log "modem archives present but restore failed, trying stick"
 			break
 		fi
 		sleep 3
@@ -83,6 +128,7 @@ restore_all() {
 
 start() {
 	# Detached: do not block rcS while waiting for the modem's
-	# oatp service to come up.
-	( restore_all ) </dev/null >/dev/null 2>&1 &
+	# oatp service to come up. The done flag is touched on every
+	# exit path so ckb01-apps can proceed.
+	( restore_all; touch /tmp/ckb01-settings.done ) </dev/null >/dev/null 2>&1 &
 }

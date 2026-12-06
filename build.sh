@@ -44,7 +44,7 @@ cp -r package/libffi openwrt/package/libs/libffi
 python3 tools/apply_wifi.py openwrt work/board-oppo_ckb01.ipq8074
 
 # Rootfs overlay (preinit heartbeat launcher, settings restore/save
-# via the modem, oatp bundle, inittab) — the out28 production file set
+# via the modem, oatp bundle, inittab) — the release 1.0 file set
 rm -rf openwrt/files
 cp -r files openwrt/files
 
