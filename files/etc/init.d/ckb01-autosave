@@ -1,0 +1,13 @@
+#!/bin/sh /etc/rc.common
+# Start the ckb01-autosave watcher (settings auto-save on change).
+START=99
+STOP=10
+
+start() {
+	setsid /usr/sbin/ckb01-autosaved >/tmp/ckb01-autosave.log 2>&1 </dev/null &
+}
+
+stop() {
+	[ -f /tmp/ckb01-autosave.pid ] && kill "$(cat /tmp/ckb01-autosave.pid)" 2>/dev/null
+	rm -f /tmp/ckb01-autosave.pid
+}

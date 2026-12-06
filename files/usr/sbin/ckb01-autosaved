@@ -1,0 +1,30 @@
+#!/bin/sh
+# ckb01-autosave watcher: run ckb01-save when save-target files change.
+PIDFILE=/tmp/ckb01-autosave.pid
+STAMP=/tmp/ckb01-autosave.stamp
+LOCK=/tmp/ckb01-autosave.lock
+INTERVAL=300
+TARGETS="/etc/config /etc/passwd /etc/shadow /etc/group /etc/dropbear /opt/apps"
+
+if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
+	exit 0
+fi
+echo $$ > "$PIDFILE"
+touch "$STAMP"
+logger -t ckb01-autosave "watcher started (interval ${INTERVAL}s)"
+
+while true; do
+	sleep $INTERVAL
+	if [ -n "$(find $TARGETS -type f -newer "$STAMP" 2>/dev/null | head -1)" ]; then
+		if mkdir "$LOCK" 2>/dev/null; then
+			logger -t ckb01-autosave "changes detected, saving"
+			if ckb01-save >/dev/null 2>&1; then
+				touch "$STAMP"
+				logger -t ckb01-autosave "saved"
+			else
+				logger -t ckb01-autosave "save failed"
+			fi
+			rmdir "$LOCK"
+		fi
+	fi
+done
