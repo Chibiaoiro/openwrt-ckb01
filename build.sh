@@ -20,6 +20,11 @@ fi
 git -C openwrt fetch origin devadd/ckb01
 git -C openwrt checkout -q "$PIN"
 
+# 1b. Feeds (luci / packages / telephony provide luci, libqmi, lpac, ...)
+# Without this step, defconfig silently drops every feed package named
+# in config.seed and the image loses LuCI and the cellular tools.
+( cd openwrt && ./scripts/feeds update -a && ./scripts/feeds install -a )
+
 # 2. board-2.bin from the stock BDF files
 mkdir -p work out
 if [ ! -f work/board-oppo_ckb01.ipq8074 ]; then
@@ -51,6 +56,13 @@ cp -r files openwrt/files
 # 4. Configure and build
 cp config.seed openwrt/.config
 make -C openwrt defconfig
+# Fail loudly if a key package was silently dropped (e.g. missing feed)
+for pkg in luci qmi-utils lpac iperf3; do
+  grep -q "^CONFIG_PACKAGE_${pkg}=y" openwrt/.config || {
+    echo "ERROR: CONFIG_PACKAGE_${pkg} is not enabled after defconfig" >&2
+    exit 1
+  }
+done
 make -C openwrt download -j"$JOBS"
 make -C openwrt -j"$JOBS"
 
