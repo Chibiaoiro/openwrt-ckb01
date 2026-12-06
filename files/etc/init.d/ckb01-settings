@@ -18,6 +18,11 @@
 # up to ~4 minutes and logs progress to /tmp/ckb01-settings.log.
 # When the restore finishes (success or not), the flag file
 # /tmp/ckb01-settings.done is touched; ckb01-apps waits for it.
+# After the restore, dnsmasq is restarted once: it generates its
+# config from /etc/config and the network state at its own start
+# time, which races this restore — when it loses, it comes up
+# DNS-only (no DHCP range, nothing on UDP 67) and nothing ever
+# reloads it (observed on the 1.0.1 first boot, 2026-12-06).
 # Archives carry a release stamp (ckb01-release.stamp at the archive
 # root). A stamp that differs from the running release is logged as
 # a warning; the archive is restored anyway.
@@ -126,9 +131,20 @@ restore_all() {
 	fi
 }
 
+refresh_dnsmasq() {
+	# Regenerate dnsmasq's config now that the restore has settled
+	# /etc/config and the network is up (see the header note). If
+	# dnsmasq has not had its first start yet this simply starts it;
+	# the later rcS start is then a no-op.
+	if [ -x /etc/init.d/dnsmasq ]; then
+		/etc/init.d/dnsmasq restart 2>/dev/null
+		log "dnsmasq restarted after settings restore"
+	fi
+}
+
 start() {
 	# Detached: do not block rcS while waiting for the modem's
 	# oatp service to come up. The done flag is touched on every
 	# exit path so ckb01-apps can proceed.
-	( restore_all; touch /tmp/ckb01-settings.done ) </dev/null >/dev/null 2>&1 &
+	( restore_all; refresh_dnsmasq; touch /tmp/ckb01-settings.done ) </dev/null >/dev/null 2>&1 &
 }
