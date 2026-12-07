@@ -1,4 +1,4 @@
-CKB01 OpenWrt release 1.0.4
-Built: 2026-12-06
-Base: 1.0.3 + ckb01-autosave clock gate (the watcher no longer saves while the clock is unsynchronized: the clock starts at 1970 until NTP sync, and restored files with real-world mtimes otherwise look permanently changed and trigger a save every interval)
+CKB01 OpenWrt release 1.0.5
+Built: 2026-12-07
+Base: 1.0.4 + lightweighting (cellular stack libqmi/qmi-utils/uqmi/libmbim/mbim-utils/lpac and the glib/gio family removed, vnstat2, ddns-scripts, watchcat, iperf3 removed), kmod-tun + OpenVPN added (TCP fallback VPN for UDP-blocking networks), IPsec + strongSwan added, uhttpd default config baked into the image with listen_https on 8443 so uhttpd can no longer grab port 443 before the settings restore lands
 Kernel: Linux 6.18.55 (musashino205 mainline, oppo,ckb01), NAND controller stock-disabled
