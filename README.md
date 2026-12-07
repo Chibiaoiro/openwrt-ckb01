@@ -2,7 +2,7 @@
 
 SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です。SoC は IPQ8072A、モデムは Qualcomm SDX55 で、モデム側の仕組みを使って USB スティック無し起動と設定の永続化まで実現しています。
 
-試験的な移植プロジェクトです。Release 1.0.0 では通常運用・電源断からの復旧・設定の永続化を実機で確認しています。ただし 5G/4G データ通信など未実装の機能があります。
+試験的な移植プロジェクトです。Release 1.0.3 では通常運用・電源断からの復旧・設定の永続化を実機で確認しています。ただし 5G/4G データ通信など未実装の機能があります。
 
 ## 機能・制限
 
@@ -21,12 +21,12 @@ SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です�
 
 ## 最新リリース
 
-**Release 1.0.0**（2026-12-06、実機の常用環境として稼働中）
+**Release 1.0.3**（2026-12-06、GitHub Release として公開）
 
 - ファイル名：`uImage-initramfs.itb`
-- サイズ：17.78 MiB（18,641,664 bytes）
-- SHA256：`f075ecb2a5d154f802d7a474e3d04077593d393319063aa227bc2a89ecbf8de1`
-- MD5：`f93b68e2397734e26b59b699a331cecf`
+- サイズ：18.58 MiB（19,482,648 bytes）
+- SHA256：`97a03b4a6b7a60617cc675e7194e499c7c91b18c68feddd61c8e99747bee0d67`
+- MD5：`9606c2e6d3141d11c09de809ee09ecdd`
 - イメージ内 `/etc/ckb01-release` に版情報を持ちます
 
 ## 必要なもの
