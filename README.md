@@ -2,7 +2,7 @@
 
 SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です。SoC は IPQ8072A、モデムは Qualcomm SDX55 で、モデム側の仕組みを使って USB スティック無し起動と設定の永続化まで実現しています。
 
-試験的な移植プロジェクトです。Release 1.0.7 では通常運用・電源断からの
+試験的な移植プロジェクトです。Release 1.0.8 では通常運用・電源断からの
 復旧・設定の永続化を実機で確認しています。ただし 5G/4G データ通信など
 未実装の機能があります。
 
@@ -23,30 +23,53 @@ SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です�
 
 ## 最新リリース
 
-**Release 1.0.7**（2026-12-11、GitHub Release として公開）
+**Release 1.0.8**（2026-12-12、GitHub Release として公開）
 
 - ファイル名：`uImage-initramfs.itb`
-- サイズ：15.76 MiB（16,521,124 bytes）
-- SHA256：`1ed838d9681aaee156079bac1f2d2ef6ea282710560ff5e2c90b3a1dbfc65dff`
-- MD5：`801c2d155ea0c5b2d435bf4beac66742`
+- サイズ：15.67 MiB（16,432,904 bytes）
+- SHA256：`39cec258142f4bba78cfd24871e9847aea23da1056b7bc57845d1fd73a43d93e`
+- MD5：`0ebb538e6e0ffbd41cab7000cc9809bb`
 - イメージ内 `/etc/ckb01-release` に版情報を持ちます
-  （1.0.7 のイメージ内スタンプは「1.0.7 candidate」表記です。
+  （1.0.8 のイメージ内スタンプは「1.0.7 candidate」表記のままです。
   実機検証済みのバイナリをそのまま公開しています）
 
-### 1.0.3 からの主な変更
+### 1.0.7 からの主な変更
 
-- Wi-Fi 予約メモリを 512MB 機向け構成（wcnss 95MB→55MB）に修正。
-  実機で MemTotal が約 41.9MB 増加（370,984kB→412,884kB）を確認
-- 設定保存の世代安全化：保存失敗時に前世代を壊さない
-  （完全性チェックを通ったアーカイブだけを世代回転、
-  3 世代保持、サイズ上限と除外規則）。復元側も世代フォールバックを強化
+- **OS 本体の squashfs 圧縮化（ハイブリッド構成）**：
+  ルートファイルシステム全体を tmpfs に展開する従来方式をやめ、
+  最小 initramfs から squashfs（xz 圧縮）を読み取り専用 lower、
+  tmpfs を upper とする overlay へ pivot して起動します。
+  変更分だけが RAM に乗るため、実機で MemAvailable が
+  約 38MB 増加（約 97MB→約 135MB）したことを確認しました。
+  設定の保存・復元（マーカー往復テスト含む）と全アプリの
+  自動起動も実機で検証済みです。設計・失敗モード・
+  実装時の教訓（loop ノード、libgcc_s の依存閉包、
+  squashfs サイズ整列）は
+  [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md) にまとめています
+- ドキュメント整備：世代安全な保存と大きなアプリの
+  squashfs イメージ分離方式を docs/persistence.md に追記。
+  `/opt/apps` の実例として esp32-uart-a2dp へのリンクを追加
+
+アップグレードは従来通り、新しいイメージをモデム側
+`/data/uImage-initramfs.itb` へ転送して sync し、再起動するだけです
+（設定アーカイブはそのまま引き継がれます）。
+ロールバックは旧イメージ（1.0.7 等）を同じ手順で
+書き戻してください。手順の詳細は「恒久化」節と
+[docs/persistence.md](docs/persistence.md)、
+[docs/recovery.md](docs/recovery.md) を参照してください。
+
+### 1.0.7 の内容（おさらい）
+
+- Wi-Fi 予約メモリを 512MB 機向け構成（wcnss 95MB→55MB）に修正し、
+  MemTotal が約 41.9MB 増加（370,984kB→412,884kB）
+- 設定保存の世代安全化：完全性チェックを通った
+  アーカイブだけを世代回転（3 世代保持、サイズ上限と除外規則）
 - 自動保存の時計ゲート（NTP 同期前の保存連発を修正）
-- 軽量化：セルラー系・vnstat2・ddns・watchcat・iperf3 を削除。
-  strongSwan/IKEv2 も削除
+- 軽量化：セルラー系・vnstat2・ddns・watchcat・iperf3 と
+  strongSwan/IKEv2 を削除
 - VPN：WireGuard に加え OpenVPN（mbedTLS 版）を同梱
 - zram swap を同梱（320MB / lzo-rle を既定に焼き込み）
-- LuCI の HTTPS 待ち受けを 8443 に変更（80/443 を
-  他用途に空けるため）
+- LuCI の HTTPS 待ち受けを 8443 に変更
 - cp210x ドライバを焼き込み
 
 変更履歴の全体は [CHANGELOG.md](CHANGELOG.md) を参照してください。
@@ -138,6 +161,7 @@ RAM ブートで動作を確認したら、イメージをモデム（SDX55）�
 - [docs/architecture.md](docs/architecture.md) — ブートの全体像、IPQ とモデムの役割分担、MSI 問題と修正
 - [docs/hardware.md](docs/hardware.md) — UART 配線の詳細、検証済み環境
 - [docs/persistence.md](docs/persistence.md) — oatp の仕組み、設定の保存・復元、アプリ後付け
+- [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md) — OS 圧縮化（squashfs + overlay pivot）の設計と教訓
 - [docs/recovery.md](docs/recovery.md) — 純正イメージのバックアップと復元
 - [docs/development.md](docs/development.md) — NAND・eSIM・LAN の調査記録と開発経緯
 
