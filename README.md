@@ -2,7 +2,9 @@
 
 SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です。SoC は IPQ8072A、モデムは Qualcomm SDX55 で、モデム側の仕組みを使って USB スティック無し起動と設定の永続化まで実現しています。
 
-試験的な移植プロジェクトです。Release 1.0.3 では通常運用・電源断からの復旧・設定の永続化を実機で確認しています。ただし 5G/4G データ通信など未実装の機能があります。
+試験的な移植プロジェクトです。Release 1.0.7 では通常運用・電源断からの
+復旧・設定の永続化を実機で確認しています。ただし 5G/4G データ通信など
+未実装の機能があります。
 
 ## 機能・制限
 
@@ -21,13 +23,38 @@ SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です�
 
 ## 最新リリース
 
-**Release 1.0.3**（2026-12-06、GitHub Release として公開）
+**Release 1.0.7**（2026-12-11、GitHub Release として公開）
 
 - ファイル名：`uImage-initramfs.itb`
-- サイズ：18.58 MiB（19,482,648 bytes）
-- SHA256：`97a03b4a6b7a60617cc675e7194e499c7c91b18c68feddd61c8e99747bee0d67`
-- MD5：`9606c2e6d3141d11c09de809ee09ecdd`
+- サイズ：15.76 MiB（16,521,124 bytes）
+- SHA256：`1ed838d9681aaee156079bac1f2d2ef6ea282710560ff5e2c90b3a1dbfc65dff`
+- MD5：`801c2d155ea0c5b2d435bf4beac66742`
 - イメージ内 `/etc/ckb01-release` に版情報を持ちます
+  （1.0.7 のイメージ内スタンプは「1.0.7 candidate」表記です。
+  実機検証済みのバイナリをそのまま公開しています）
+
+### 1.0.3 からの主な変更
+
+- Wi-Fi 予約メモリを 512MB 機向け構成（wcnss 95MB→55MB）に修正。
+  実機で MemTotal が約 41.9MB 増加（370,984kB→412,884kB）を確認
+- 設定保存の世代安全化：保存失敗時に前世代を壊さない
+  （完全性チェックを通ったアーカイブだけを世代回転、
+  3 世代保持、サイズ上限と除外規則）。復元側も世代フォールバックを強化
+- 自動保存の時計ゲート（NTP 同期前の保存連発を修正）
+- 軽量化：セルラー系・vnstat2・ddns・watchcat・iperf3 を削除。
+  strongSwan/IKEv2 も削除
+- VPN：WireGuard に加え OpenVPN（mbedTLS 版）を同梱
+- zram swap を同梱（320MB / lzo-rle を既定に焼き込み）
+- LuCI の HTTPS 待ち受けを 8443 に変更（80/443 を
+  他用途に空けるため）
+- cp210x ドライバを焼き込み
+
+変更履歴の全体は [CHANGELOG.md](CHANGELOG.md) を参照してください。
+
+### 既知の制限（従来通り）
+
+- 5G/4G データ通信は未対応（AP / ルーター用途向け）
+- 内蔵 eSIM の変更はできない
 
 ## 必要なもの
 
