@@ -6,10 +6,12 @@ Idempotent.  Run inside the build VM:  python3 apply_wifi.py [--dry-run]
 What it changes (evidence in ~/ckb01/patches/WIFI_CKB01.md):
 
 1. target/linux/qualcommax/dts/ipq8072-ckb01.dts
+   - use ipq8074-512m.dtsi (stock/upstream 512MB reservations:
+     wcnss 95MB -> 55MB, tzapp 2MB -> 1MB; NSS 16MB unchanged).
    - SPI flash: qcom,smem-part -> the 11 fixed partitions the vendor boot log
      shows.  smem-part parses the NAND table and refuses a 4K-sector NOR
      device, so today 0:ART never appears.
-   - add &wifi { status = "okay"; }.
+   - add &wifi with status = "okay" and ath11k firmware memory mode 1.
 
 2. package/firmware/ckb01-wifi/ (new, device-scoped)
    - installs files/board-2.bin to /lib/firmware/ath11k/IPQ8074/hw2.0/.
@@ -111,11 +113,24 @@ OLD_PARTITIONS = """		partitions {
 			compatible = "qcom,smem-part";
 		};"""
 
+OLD_DTS_INCLUDE = '#include "ipq8074.dtsi"'
+NEW_DTS_INCLUDE = '#include "ipq8074-512m.dtsi"'
+
 WIFI_NODE = """
 &wifi {
 	status = "okay";
+	qcom,ath11k-fw-memory-mode = <1>;
 };
 """
+
+OLD_WIFI_NODE = """&wifi {
+	status = "okay";
+};"""
+
+NEW_WIFI_NODE = """&wifi {
+	status = "okay";
+	qcom,ath11k-fw-memory-mode = <1>;
+};"""
 
 PKG_MAKEFILE = """include $(TOPDIR)/rules.mk
 
@@ -161,6 +176,15 @@ def write(p, s):
 def step_dts():
     s = read(DTS)
     changed = False
+    if NEW_DTS_INCLUDE in s:
+        print("  dts: ipq8074-512m.dtsi already included")
+    elif OLD_DTS_INCLUDE in s:
+        s = s.replace(OLD_DTS_INCLUDE, NEW_DTS_INCLUDE, 1)
+        changed = True
+        print("  dts: ipq8074.dtsi -> ipq8074-512m.dtsi")
+    else:
+        raise SystemExit("dts: could not find the SoC DTSI include")
+
     if OLD_PARTITIONS in s:
         s = s.replace(OLD_PARTITIONS, PARTITIONS)
         changed = True
@@ -173,9 +197,15 @@ def step_dts():
     if "&wifi {" not in s:
         s = s.rstrip("\n") + "\n" + WIFI_NODE
         changed = True
-        print("  dts: added &wifi node")
+        print("  dts: added &wifi node with fw-memory-mode=1")
+    elif "qcom,ath11k-fw-memory-mode = <1>;" in s:
+        print("  dts: &wifi fw-memory-mode=1 already present")
+    elif OLD_WIFI_NODE in s:
+        s = s.replace(OLD_WIFI_NODE, NEW_WIFI_NODE, 1)
+        changed = True
+        print("  dts: added fw-memory-mode=1 to &wifi")
     else:
-        print("  dts: &wifi already present")
+        raise SystemExit("dts: &wifi present but in an unexpected form")
 
     if changed:
         write(DTS, s)
