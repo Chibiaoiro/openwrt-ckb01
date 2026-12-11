@@ -1,8 +1,22 @@
 #!/bin/sh
 # ckb01-autosave watcher: run ckb01-save when save-target files change.
+# Generation-safe companion watcher (hybrid-minimal, 2026-12-10),
+# baked into the image from the next release on.
+#
+# Changes vs current watcher:
+#  - Payload mountpoints and runtime caches under /opt/apps are
+#    pruned from change detection. Before, any file churn under a
+#    heavy app (e.g. Soloist cache/data writes) retriggered a
+#    full archive rebuild every 5 minutes — each rebuild being a
+#    large RAM spike. That retrigger loop is part of how the
+#    2026-12-10 corruption propagated to both archive copies.
+#  - Failure backoff: consecutive save failures stretch the
+#    interval (5m -> 10m -> 20m -> 40m cap) instead of hammering
+#    a failing save every 5 minutes.
+#  - Locking moved into ckb01-save itself (manual + auto saves
+#    serialize there); the watcher no longer holds its own lock.
 PIDFILE=/tmp/ckb01-autosave.pid
 STAMP=/tmp/ckb01-autosave.stamp
-LOCK=/tmp/ckb01-autosave.lock
 INTERVAL=300
 TARGETS="/etc/config /etc/passwd /etc/shadow /etc/group /etc/dropbear /opt/apps"
 
@@ -13,28 +27,35 @@ echo $$ > "$PIDFILE"
 touch "$STAMP"
 logger -t ckb01-autosave "watcher started (interval ${INTERVAL}s)"
 
+fails=0
 while true; do
-	sleep $INTERVAL
-	# The clock starts at 1970 and only becomes real once NTP syncs.
-	# Restored files carry real-world (2026) mtimes, so while the
-	# clock is unsynchronized every target looks permanently "newer"
-	# than the stamp and a save would fire every interval. Skip the
-	# check until the clock is sane; one settling save may fire right
-	# after sync, which is harmless.
+	delay=$INTERVAL
+	i=0
+	while [ $i -lt $fails ] && [ $delay -lt 2400 ]; do
+		delay=$((delay * 2)); i=$((i + 1))
+	done
+	sleep $delay
+	# Clock starts at 1970 until NTP syncs; restored files carry
+	# real mtimes and would look permanently "newer". Skip until
+	# the clock is sane (kept from current watcher).
 	if [ "$(date +%Y)" -lt 2025 ]; then
 		touch "$STAMP"
 		continue
 	fi
-	if [ -n "$(find $TARGETS -type f -newer "$STAMP" 2>/dev/null | head -1)" ]; then
-		if mkdir "$LOCK" 2>/dev/null; then
-			logger -t ckb01-autosave "changes detected, saving"
-			if ckb01-save >/dev/null 2>&1; then
-				touch "$STAMP"
-				logger -t ckb01-autosave "saved"
-			else
-				logger -t ckb01-autosave "save failed"
-			fi
-			rmdir "$LOCK"
+	changed=$(find $TARGETS \
+		-path '*/payload' -prune -o \
+		-path '*/cache' -prune -o \
+		-path '*/tmp' -prune -o \
+		-type f -newer "$STAMP" -print 2>/dev/null | head -1)
+	if [ -n "$changed" ]; then
+		logger -t ckb01-autosave "changes detected ($changed), saving"
+		if ckb01-save >/tmp/ckb01-autosave-save.log 2>&1; then
+			touch "$STAMP"
+			fails=0
+			logger -t ckb01-autosave "saved"
+		else
+			fails=$((fails + 1))
+			logger -t ckb01-autosave "save failed (consecutive: $fails, see /tmp/ckb01-autosave-save.log)"
 		fi
 	fi
 done

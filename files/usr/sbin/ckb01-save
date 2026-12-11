@@ -1,52 +1,164 @@
 #!/bin/sh
 # CKB01: save settings to the modem's filesystem via oatprsync.
-# Archive: /data/ckb01-settings.tgz on the modem's persistent usrfs
-# volume; the previous archive is kept as ckb01-settings.tgz.bak.
+# Generation-safe save (hybrid-minimal, 2026-12-10), baked into
+# the image at /usr/sbin/ckb01-save from the next release on.
+# (On 1.0.6 this same script was installed at boot by the
+# /opt/apps/autosave hook as a stopgap; that hook becomes a no-op
+# once this image is running.)
+#
+# What changed vs the current script, and why (2026-12-10 outage):
+#  1. The archive is built directly from / with tar excludes; the
+#     old staging copy (cp -a of all of /opt/apps into tmpfs, then
+#     tar) doubled the RAM footprint of every save.
+#  2. tar failure is no longer swallowed ("|| true" removed). A
+#     truncated archive is detected BEFORE anything on the modem
+#     is touched: gzip/tar integrity, required entries, size cap.
+#  3. The new archive is uploaded under a NEW name
+#     (ckb01-settings.tgz.new) and md5-verified on the modem.
+#     Only a verified archive is rotated into place, and rotation
+#     never shifts a main archive whose sidecar md5 does not match
+#     its content over the backup. Three generations are kept
+#     (main, .bak, .bak2), each with an .md5 sidecar written at
+#     save time. A save cut at any point leaves at least one
+#     verified generation intact; the old script rotated first
+#     and uploaded over the main archive in place, so two
+#     consecutive interrupted saves destroyed both copies.
+#  4. A lock serializes manual and autosave invocations.
+#  5. Heavy app payloads must not enter the archive: payload
+#     mountpoints and caches under /opt/apps are excluded, and an
+#     archive over the size cap aborts the save loudly instead of
+#     uploading. (Soloist's payload lives on modem /data/apps/;
+#     see hybrid-minimal/README.md.)
+#
 # Contents: /etc configuration, credentials, dropbear host keys,
-# /opt/apps (user apps, design-A persistence) and a release stamp
-# (ckb01-release.stamp at the archive root, copied from
-# /etc/ckb01-release) so the restore side can warn when an archive
-# was saved by a different release.
-# The upload is verified with a modem-side md5sum before success is
-# reported.
+# /opt/apps (small app dirs only: start scripts, env, state),
+# /etc/ckb01-release as the release stamp.
+# Dry run: CKB01_SAVE_DRYRUN=1 builds and validates the archive
+# locally and reports size/contents without touching the modem.
 set -e
 
 OATPC=/usr/sbin/oatprsync
 export LD_LIBRARY_PATH=/usr/lib/oatp
 MODEM=169.254.10.2
 ARCHIVE=/data/ckb01-settings.tgz
+MAX_ARCHIVE_KB=${CKB01_SAVE_MAX_KB:-8192}
+LOCK=/tmp/ckb01-save.lock
+NEW=/tmp/ckb01-settings.new
 
-STAGE=/tmp/ckb01-stage
-rm -rf $STAGE /tmp/ckb01-settings.new
-mkdir -p $STAGE/etc
-cp -a /etc/config /etc/passwd /etc/shadow /etc/group /etc/dropbear $STAGE/etc/ 2>/dev/null || true
-if [ -d /opt/apps ]; then
-	mkdir -p $STAGE/opt
-	cp -a /opt/apps $STAGE/opt/
+if ! mkdir "$LOCK" 2>/dev/null; then
+	echo "ckb01-save: another save is running, skipping" >&2
+	exit 0
 fi
+EXCL=/tmp/ckb01-save.excl
+trap 'rmdir "$LOCK" 2>/dev/null; rm -f "$NEW" "$EXCL" /ckb01-release.stamp' EXIT INT TERM
+
+rm -f "$NEW"
+# Build directly from / — no staging copy in RAM. Excludes keep
+# mounted app payloads and runtime caches out even if an app dir
+# is laid out badly. BusyBox tar on this box has no --exclude;
+# -X takes a file of glob patterns (verified on box 2026-12-10:
+# opt/apps/*/payload prunes the mountpoint and its contents).
+# The two soloist-specific excludes keep parity with the
+# 2026-12-10 recovery fix (re-downloadable big binaries).
+cat > "$EXCL" <<'EOF'
+opt/apps/*/payload
+opt/apps/*/cache
+opt/apps/*/tmp
+opt/apps/soloist/soloist_release_arm64.tar.gz
+opt/apps/soloist/glibc
+EOF
+# Archive layout stays compatible with the stock restore:
+# ckb01-release.stamp at the archive root, etc/... and opt/apps/...
+# below it. BusyBox tar has no multi -C, so stage the stamp at /
+# (tmpfs, removed by the trap) and archive it by name.
+FILES="etc/config etc/passwd etc/shadow etc/group etc/dropbear opt/apps"
 if [ -f /etc/ckb01-release ]; then
-	cp /etc/ckb01-release $STAGE/ckb01-release.stamp
+	cp /etc/ckb01-release /ckb01-release.stamp
+	FILES="ckb01-release.stamp etc/ckb01-release $FILES"
 fi
-tar -czf /tmp/ckb01-settings.new -C $STAGE . 2>/dev/null || true
-rm -rf $STAGE
-[ -s /tmp/ckb01-settings.new ] || { echo "ckb01-save: failed to build archive" >&2; exit 1; }
-local_md5=$(md5sum /tmp/ckb01-settings.new | cut -d' ' -f1)
+# No "|| true": a failed tar must abort the save, never upload a
+# truncated archive over the last good one.
+if ! tar -czf "$NEW" -X "$EXCL" -C / $FILES 2>/tmp/ckb01-save-tar.log; then
+	echo "ckb01-save: tar failed, not uploading:" >&2
+	cat /tmp/ckb01-save-tar.log >&2
+	exit 1
+fi
+rm -f /ckb01-release.stamp "$EXCL"
 
-$OATPC -e $MODEM "cp $ARCHIVE $ARCHIVE.bak 2>/dev/null; true"
-$OATPC -p $MODEM /tmp/ckb01-settings.new $ARCHIVE
-# The modem-side oatp write path caches: without a sync, a power cut
-# soon after the upload leaves a 0-byte file behind (observed
-# 2026-12-05: metadata committed, data lost, md5 verify had passed
-# against the cache). Flush before verifying.
+# --- validate before touching the modem ---
+[ -s "$NEW" ] || { echo "ckb01-save: failed to build archive" >&2; exit 1; }
+size_kb=$(( $(wc -c < "$NEW") / 1024 ))
+if [ "$size_kb" -gt "$MAX_ARCHIVE_KB" ]; then
+	echo "ckb01-save: archive is ${size_kb}KB, over cap ${MAX_ARCHIVE_KB}KB; refusing to upload" >&2
+	echo "ckb01-save: a heavy app payload probably leaked into /opt/apps; see hybrid-minimal README" >&2
+	exit 1
+fi
+tar -tzf "$NEW" > /tmp/ckb01-save.list 2>/dev/null || {
+	echo "ckb01-save: archive failed integrity check; not uploading" >&2; exit 1; }
+for req in etc/config/network etc/passwd etc/shadow; do
+	grep -qx "$req" /tmp/ckb01-save.list || {
+		echo "ckb01-save: archive missing required entry $req; not uploading" >&2; exit 1; }
+done
+local_md5=$(md5sum "$NEW" | cut -d' ' -f1)
+
+if [ -n "$CKB01_SAVE_DRYRUN" ]; then
+	echo "ckb01-save: dry run ok: ${size_kb}KB md5=$local_md5 (modem untouched)"
+	echo "ckb01-save: dry run entries: $(wc -l < /tmp/ckb01-save.list)"
+	echo "ckb01-save: dry run payload/cache/soloist entries:"
+	grep -E 'payload|/cache/|soloist' /tmp/ckb01-save.list || echo "  (none)"
+	mv "$NEW" /tmp/ckb01-save-dryrun.tgz
+	echo "ckb01-save: dry run archive kept at /tmp/ckb01-save-dryrun.tgz"
+	rm -f /tmp/ckb01-save.list
+	exit 0
+fi
+rm -f /tmp/ckb01-save.list
+
+# --- upload under a new name, flush, verify ---
+$OATPC -p $MODEM "$NEW" "$ARCHIVE.new"
+# Modem-side write cache: sync before verifying (observed
+# 2026-12-05: metadata committed, data lost, md5 verify had
+# passed against the cache).
 $OATPC -e $MODEM "sync"
+rm -f /tmp/ckb01-md5
+$OATPC -e $MODEM "md5sum $ARCHIVE.new > /tmp/ckb01-md5 2>&1"
+$OATPC -g $MODEM /tmp/ckb01-md5 /tmp/ckb01-md5
+remote_md5=$(cut -d' ' -f1 /tmp/ckb01-md5 2>/dev/null)
+if [ "$remote_md5" != "$local_md5" ]; then
+	echo "ckb01-save: upload verification failed (local $local_md5 != remote $remote_md5); generations untouched" >&2
+	exit 1
+fi
 
+# --- rotate verified generations (single modem-side step) ---
+# Sidecar for .new first, so even a crash mid-rotation leaves a
+# verifiable candidate. A main archive whose content does not
+# match its sidecar is NOT shifted over .bak (that is how the
+# 2026-12-10 corruption propagated); it is simply replaced.
+$OATPC -e $MODEM "
+cd /data || exit 1
+echo $local_md5 > ckb01-settings.tgz.new.md5
+main_ok=0
+if [ -f ckb01-settings.tgz ] && [ -f ckb01-settings.tgz.md5 ]; then
+	[ \"\$(md5sum ckb01-settings.tgz | cut -d' ' -f1)\" = \"\$(cat ckb01-settings.tgz.md5)\" ] && main_ok=1
+elif [ -f ckb01-settings.tgz ] && [ ! -f ckb01-settings.tgz.md5 ]; then
+	main_ok=1
+fi
+if [ \$main_ok = 1 ]; then
+	[ -f ckb01-settings.tgz.bak ] && mv ckb01-settings.tgz.bak ckb01-settings.tgz.bak2
+	[ -f ckb01-settings.tgz.bak.md5 ] && mv ckb01-settings.tgz.bak.md5 ckb01-settings.tgz.bak2.md5
+	mv ckb01-settings.tgz ckb01-settings.tgz.bak
+	[ -f ckb01-settings.tgz.md5 ] && mv ckb01-settings.tgz.md5 ckb01-settings.tgz.bak.md5
+fi
+mv ckb01-settings.tgz.new ckb01-settings.tgz
+mv ckb01-settings.tgz.new.md5 ckb01-settings.tgz.md5
+sync
+"
 rm -f /tmp/ckb01-md5
 $OATPC -e $MODEM "md5sum $ARCHIVE > /tmp/ckb01-md5 2>&1"
 $OATPC -g $MODEM /tmp/ckb01-md5 /tmp/ckb01-md5
 remote_md5=$(cut -d' ' -f1 /tmp/ckb01-md5 2>/dev/null)
 if [ "$remote_md5" = "$local_md5" ]; then
-	echo "ckb01-save: settings saved to modem ($ARCHIVE)"
+	echo "ckb01-save: settings saved to modem ($ARCHIVE, ${size_kb}KB)"
 else
-	echo "ckb01-save: verification failed (local $local_md5 != remote $remote_md5)" >&2
+	echo "ckb01-save: post-rotation verification failed (local $local_md5 != remote $remote_md5)" >&2
 	exit 1
 fi
