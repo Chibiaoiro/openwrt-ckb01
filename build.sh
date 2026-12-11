@@ -77,11 +77,23 @@ cp openwrt/bin/targets/qualcommax/ipq807x/*oppo_ckb01*initramfs*uImage.itb work/
 ROOTFS_DIR=$(echo openwrt/build_dir/target-*/root-qualcommax)
 [ -d "$ROOTFS_DIR" ] || { echo "ERROR: rootfs dir not found" >&2; exit 1; }
 SQUASHFS_IMG="$PWD/work/rootfs.squashfs"
-# Same options as OpenWrt Image/mkfs/squashfs (xz, 256k block).
+# Same options as OpenWrt Image/mkfs/squashfs (xz, 256k block),
+# except -nopad must NOT be used here: the image is loop-mounted
+# from a regular file, and the loop device capacity is truncated
+# to a 512-byte multiple. With -nopad, bytes_used (10,032,016)
+# exceeded the loop capacity (10,031,616) and squashfs_fill_super
+# rejected the mount with EINVAL (test3 v3 deploy, 2026-12-12).
+# Default mksquashfs padding to a 4096-byte multiple avoids this.
 openwrt/staging_dir/host/bin/mksquashfs4 "$ROOTFS_DIR" "$SQUASHFS_IMG" \
-  -nopad -noappend -root-owned -no-xattrs -b 256k \
+  -noappend -root-owned -no-xattrs -b 256k \
   -comp xz -Xpreset 9 -Xe -Xlc 0 -Xlp 2 -Xpb 2 \
   -p '/dev d 755 0 0' -p '/dev/console c 600 0 0 5 1'
+# Guard: loop-mountable size (see -nopad note above).
+sq_size=$(stat -c%s "$SQUASHFS_IMG")
+if [ $((sq_size % 4096)) -ne 0 ]; then
+  echo "ERROR: squashfs size $sq_size not 4096-aligned; loop mount would fail" >&2
+  exit 1
+fi
 python3 tools/mk_initramfs_list.py "$ROOTFS_DIR" "$SQUASHFS_IMG" \
   tools/initramfs-init > work/initramfs.cpio-list
 # Point the kernel at the external cpio list. EXTERNAL_CPIO is
