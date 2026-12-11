@@ -5,7 +5,7 @@ Usage: mk_initramfs_list.py <rootfs_dir> <rootfs.squashfs> <init_script>
 
 Emits a kernel initramfs source list (gen_init_cpio format) on
 stdout: the pivot /init, busybox + musl from the built rootfs,
-static console/null nodes, mountpoint dirs, and the squashfs
+static console/null/loop nodes, mountpoint dirs, and the squashfs
 image as /rootfs.squashfs. Everything else (modules, procd,
 apps) lives in the squashfs lower layer.
 """
@@ -39,6 +39,11 @@ def main():
         "dir /newroot 755 0 0",
         "nod /dev/console 600 0 0 c 5 1",
         "nod /dev/null 666 0 0 c 1 3",
+        # Loop nodes for the squashfs mount: CONFIG_DEVTMPFS is
+        # not set in this kernel, so they must exist statically
+        # (init also mknods any that are missing, belt-and-braces).
+        "nod /dev/loop-control 600 0 0 c 10 237",
+        *[f"nod /dev/loop{i} 600 0 0 b 7 {i}" for i in range(8)],
         f"file /init {os.path.abspath(init_script)} 755 0 0",
         f"file /bin/busybox {os.path.abspath(busybox)} 755 0 0",
         f"file /lib/libc.so {os.path.abspath(libc)} 755 0 0",

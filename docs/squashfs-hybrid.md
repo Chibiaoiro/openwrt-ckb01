@@ -37,7 +37,11 @@ plus evictable page cache. Expected saving: ~20-30MB
 
 Kernel prerequisites are already built in: `CONFIG_SQUASHFS=y`
 (+XZ), `CONFIG_OVERLAY_FS=y`, `CONFIG_BLK_DEV_LOOP=y`,
-`CONFIG_TMPFS=y`. Reserved-memory layout is untouched
+`CONFIG_TMPFS=y`. `CONFIG_DEVTMPFS` is **not** set, so the
+minimal initramfs carries static `/dev/loop-control` +
+`/dev/loop0-7` nodes and the pivot init mknods any that are
+missing (the first test3 deploy reboot-looped without them).
+Reserved-memory layout is untouched
 (NSS 16MB, wcnss 55MB from the 1.0.7 512MB configuration).
 
 ## Persistence model (unchanged)
