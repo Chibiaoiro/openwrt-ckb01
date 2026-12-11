@@ -41,6 +41,11 @@ Kernel prerequisites are already built in: `CONFIG_SQUASHFS=y`
 minimal initramfs carries static `/dev/loop-control` +
 `/dev/loop0-7` nodes and the pivot init mknods any that are
 missing (the first test3 deploy reboot-looped without them).
+Busybox also needs `libgcc_s.so.1` besides musl libc;
+`tools/mk_initramfs_list.py` therefore bundles busybox's full
+ELF `DT_NEEDED` closure and fails the build on any unresolved
+library (the second test3 deploy reboot-looped on exactly
+that omission, before the pivot could even start).
 Reserved-memory layout is untouched
 (NSS 16MB, wcnss 55MB from the 1.0.7 512MB configuration).
 
