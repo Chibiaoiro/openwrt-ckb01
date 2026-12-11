@@ -45,7 +45,7 @@ SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です�
   自動起動も実機で検証済みです。設計・失敗モード・
   実装時の教訓（loop ノード、libgcc_s の依存閉包、
   squashfs サイズ整列）は
-  [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md)（[日本語版](docs/squashfs-hybrid.ja.md)）にまとめています
+  [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md)にまとめています
 - ドキュメント整備：世代安全な保存と大きなアプリの
   squashfs イメージ分離方式を docs/persistence.md に追記。
   `/opt/apps` の実例として esp32-uart-a2dp へのリンクを追加
@@ -161,7 +161,7 @@ RAM ブートで動作を確認したら、イメージをモデム（SDX55）�
 - [docs/architecture.md](docs/architecture.md) — ブートの全体像、IPQ とモデムの役割分担、MSI 問題と修正
 - [docs/hardware.md](docs/hardware.md) — UART 配線の詳細、検証済み環境
 - [docs/persistence.md](docs/persistence.md) — oatp の仕組み、設定の保存・復元、アプリ後付け
-- [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md)（[日本語版](docs/squashfs-hybrid.ja.md)） — OS 圧縮化（squashfs + overlay pivot）の設計と教訓
+- [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md) — OS 圧縮化（squashfs + overlay pivot）の設計と教訓
 - [docs/recovery.md](docs/recovery.md) — 純正イメージのバックアップと復元
 - [docs/development.md](docs/development.md) — NAND・eSIM・LAN の調査記録と開発経緯
 
