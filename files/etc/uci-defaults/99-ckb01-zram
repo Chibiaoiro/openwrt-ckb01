@@ -1,0 +1,16 @@
+#!/bin/sh
+# Bake zram size/algorithm defaults into the image.
+# Why: /etc/init.d/zram (START=15) reads UCI system.@system[0]
+# before the settings restore (detached modem probe, can take
+# minutes) has replaced /etc/config/system, so UCI values saved
+# in the settings archive never reach zram init — on 1.0.6 the
+# box silently ran the 181MB/lzo defaults despite UCI saying
+# 320MB/lzo-rle. uci-defaults run from /etc/init.d/boot
+# (START=10), before zram init, on every boot (initramfs).
+# The watchdog hot_add of a second 128MB device (2026-12-11
+# stopgap) becomes unnecessary once this ships; it is idempotent
+# and harmless if left in place.
+uci -q set system.@system[0].zram_size_mb='320'
+uci -q set system.@system[0].zram_comp_algo='lzo-rle'
+uci -q commit system
+exit 0
