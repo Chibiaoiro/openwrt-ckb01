@@ -1,0 +1,58 @@
+#!/bin/sh
+# CKB01 hybrid-OS boot (test3): minimal initramfs pivot.
+#
+# The kernel initramfs contains only this script, busybox+musl and
+# /rootfs.squashfs (the full OpenWrt rootfs, compressed). We mount
+# the squashfs read-only as the overlay lower layer, a fresh tmpfs
+# as the upper layer, and switch_root into the merged tree. From
+# there boot is identical to the current initramfs image: procd
+# preinit runs in the new root, INITRAMFS=1 keeps fstools'
+# mount_root out of the way (we already mounted the overlay), the
+# heartbeat launches from preinit, and settings restore extracts
+# the archive into / (i.e. into the tmpfs upper) as before.
+#
+# RAM accounting: OS files (~40MB) no longer live as non-evictable
+# tmpfs shmem. Steady-state cost is the squashfs image itself
+# (~10MB, held in the /overlay tmpfs) plus upper-layer writes
+# (settings, /opt/apps, runtime files) plus evictable page cache
+# for squashfs reads.
+#
+# Failure mode: if any mount below fails there is no usable root
+# and no heartbeat yet, so the modem cuts power after ~35s and
+# the box reboot-loops on this image. Recovery is the existing
+# path: oatp/UART/USB-stick reflash of the previous good image
+# (see docs/recovery.md). Do not deploy without that path ready.
+
+export INITRAMFS=1
+export PATH="/bin:/sbin"
+
+fail() {
+	echo "ckb01-hybrid: $1" > /dev/console
+	echo "ckb01-hybrid: dropping to shell; modem power cut in ~35s" > /dev/console
+	exec sh
+}
+
+mount -t proc proc /proc || fail "mount proc failed"
+mount -t sysfs sysfs /sys || fail "mount sysfs failed"
+
+# Upper layer + squashfs backing file live in one tmpfs. Copy the
+# image out of the initramfs ramfs first so switch_root's cleanup
+# of the old root cannot unlink the loop backing file.
+mount -t tmpfs tmpfs /overlay || fail "mount overlay tmpfs failed"
+mkdir -p /overlay/upper /overlay/work /rom /newroot
+cp /rootfs.squashfs /overlay/rootfs.squashfs || fail "copy squashfs failed"
+
+mount -t squashfs -o loop,ro /overlay/rootfs.squashfs /rom \
+	|| fail "mount squashfs failed"
+mount -t overlay overlay \
+	-o lowerdir=/rom,upperdir=/overlay/upper,workdir=/overlay/work \
+	/newroot || fail "mount overlay failed"
+
+# Keep lower/upper reachable (and their mounts alive) in the new
+# root, mirroring the standard OpenWrt /rom + /overlay layout.
+mkdir -p /newroot/rom /newroot/overlay
+mount --move /rom /newroot/rom || fail "move /rom failed"
+mount --move /overlay /newroot/overlay || fail "move /overlay failed"
+
+exec switch_root /newroot /sbin/init
+fail "switch_root failed"

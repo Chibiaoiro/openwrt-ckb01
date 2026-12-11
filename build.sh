@@ -66,6 +66,50 @@ done
 make -C openwrt download -j"$JOBS"
 make -C openwrt -j"$JOBS"
 
+# 5. Hybrid-OS pass (test3): rebuild the kernel with a minimal
+# initramfs (pivot script + busybox + rootfs.squashfs) instead of
+# the full rootfs. At boot, tools/initramfs-init loop-mounts the
+# squashfs as overlay lower, tmpfs as upper, and switch_roots
+# into it; OS files then cost the compressed image (~10MB)
+# instead of ~40MB of non-evictable tmpfs. See
+# docs/squashfs-hybrid.md.
+cp openwrt/bin/targets/qualcommax/ipq807x/*oppo_ckb01*initramfs*uImage.itb work/pass1-initramfs.itb
+ROOTFS_DIR=$(echo openwrt/build_dir/target-*/root-qualcommax)
+[ -d "$ROOTFS_DIR" ] || { echo "ERROR: rootfs dir not found" >&2; exit 1; }
+SQUASHFS_IMG="$PWD/work/rootfs.squashfs"
+# Same options as OpenWrt Image/mkfs/squashfs (xz, 256k block).
+openwrt/staging_dir/host/bin/mksquashfs4 "$ROOTFS_DIR" "$SQUASHFS_IMG" \
+  -nopad -noappend -root-owned -no-xattrs -b 256k \
+  -comp xz -Xpreset 9 -Xe -Xlc 0 -Xlp 2 -Xpb 2 \
+  -p '/dev d 755 0 0' -p '/dev/console c 600 0 0 5 1'
+python3 tools/mk_initramfs_list.py "$ROOTFS_DIR" "$SQUASHFS_IMG" \
+  tools/initramfs-init > work/initramfs.cpio-list
+# Point the kernel at the external cpio list. EXTERNAL_CPIO is
+# read by Kernel/SetInitramfs at kernel configure time; append
+# after defconfig so the absolute path survives, and drop the
+# kernel configure stamp so the change is picked up.
+sed -i '/^CONFIG_EXTERNAL_CPIO=/d' openwrt/.config
+echo "CONFIG_EXTERNAL_CPIO=\"$PWD/work/initramfs.cpio-list\"" >> openwrt/.config
+rm -f openwrt/build_dir/target-*/linux-qualcommax_ipq807x/linux-*/.configured
+make -C openwrt -j"$JOBS"
+
 cp openwrt/bin/targets/qualcommax/ipq807x/*oppo_ckb01*initramfs*uImage.itb out/uImage-initramfs.itb
 cp openwrt/bin/targets/qualcommax/ipq807x/*oppo_ckb01*squashfs-sysupgrade.bin out/sysupgrade.bin || true
+# Fail loudly if pass 2 did not actually rebuild the kernel
+# (a missed rebuild would silently ship the pass-1 image). The
+# FIT kernel component size must change; total itb size is only
+# reported, since squashfs-in-cpio vs full-rootfs-cpio totals
+# are close.
+pass1_size=$(stat -c%s work/pass1-initramfs.itb)
+pass2_size=$(stat -c%s out/uImage-initramfs.itb)
+echo "hybrid pass: itb $pass1_size -> $pass2_size bytes"
+MKIMAGE=openwrt/staging_dir/host/bin/mkimage
+k1=$("$MKIMAGE" -l work/pass1-initramfs.itb | grep -A2 'kernel' | grep 'Data Size' | head -1)
+k2=$("$MKIMAGE" -l out/uImage-initramfs.itb | grep -A2 'kernel' | grep 'Data Size' | head -1)
+echo "hybrid pass: kernel component pass1: $k1"
+echo "hybrid pass: kernel component pass2: $k2"
+[ -n "$k2" ] && [ "$k1" != "$k2" ] || {
+  echo "ERROR: kernel component unchanged; pass-2 rebuild missed" >&2
+  exit 1
+}
 ls -la out/
