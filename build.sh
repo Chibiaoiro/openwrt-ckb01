@@ -104,8 +104,8 @@ pass1_size=$(stat -c%s work/pass1-initramfs.itb)
 pass2_size=$(stat -c%s out/uImage-initramfs.itb)
 echo "hybrid pass: itb $pass1_size -> $pass2_size bytes"
 MKIMAGE=openwrt/staging_dir/host/bin/mkimage
-k1=$("$MKIMAGE" -l work/pass1-initramfs.itb | grep -A2 'kernel' | grep 'Data Size' | head -1)
-k2=$("$MKIMAGE" -l out/uImage-initramfs.itb | grep -A2 'kernel' | grep 'Data Size' | head -1)
+k1=$("$MKIMAGE" -l work/pass1-initramfs.itb | grep -A8 'kernel-1' | grep 'Data Size' | head -1)
+k2=$("$MKIMAGE" -l out/uImage-initramfs.itb | grep -A8 'kernel-1' | grep 'Data Size' | head -1)
 echo "hybrid pass: kernel component pass1: $k1"
 echo "hybrid pass: kernel component pass2: $k2"
 [ -n "$k2" ] && [ "$k1" != "$k2" ] || {
