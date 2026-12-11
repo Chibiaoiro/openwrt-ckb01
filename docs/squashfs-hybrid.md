@@ -1,5 +1,7 @@
 # Hybrid OS: squashfs rootfs + tmpfs overlay (test3)
 
+[日本語版](squashfs-hybrid.ja.md)
+
 Status: experiment branch `test3`, not released. Design follows
 案A of the 2026-12-11 hybrid research: squashfs bundled in the
 itb, preinit pivot, no new boot-time dependency on the modem.
