@@ -116,6 +116,8 @@ RAM ブートで動作を確認したら、イメージをモデム（SDX55）�
 
 設定の保存・復元と後付けアプリ（`/opt/apps`）も同じ仕組みの上で動きます。設定アーカイブには認証情報と鍵が含まれます。取り扱いには注意してください（詳細は docs/persistence.md）。
 
+`/opt/apps` へのアプリ追加例: ESP32 を Bluetooth A2DP 送信機にする [esp32-uart-a2dp](https://github.com/Chibiaoiro/esp32-uart-a2dp) の uartrelay（arm64 静的バイナリ）を置くと、AirPlay / Spotify を Bluetooth スピーカーへ流せます。
+
 ## 純正への復帰
 
 純正の `uImage-initramfs.itb` を同じ手順で `/data` に置き、電源を入れ直すだけです。ただし事前に純正イメージのバックアップを取得しておく必要があります。手順と、復元後に残るものの説明は [docs/recovery.md](docs/recovery.md)。
