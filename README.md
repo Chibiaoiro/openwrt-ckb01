@@ -33,46 +33,19 @@ SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です�
   （1.0.8 のイメージ内スタンプは「1.0.7 candidate」表記のままです。
   実機検証済みのバイナリをそのまま公開しています）
 
-### 1.0.7 からの主な変更
-
-- **OS 本体の squashfs 圧縮化（ハイブリッド構成）**：
-  ルートファイルシステム全体を tmpfs に展開する従来方式をやめ、
-  最小 initramfs から squashfs（xz 圧縮）を読み取り専用 lower、
-  tmpfs を upper とする overlay へ pivot して起動します。
-  変更分だけが RAM に乗るため、実機で MemAvailable が
-  約 38MB 増加（約 97MB→約 135MB）したことを確認しました。
-  設定の保存・復元（マーカー往復テスト含む）と全アプリの
-  自動起動も実機で検証済みです。設計・失敗モード・
-  実装時の教訓（loop ノード、libgcc_s の依存閉包、
-  squashfs サイズ整列）は
-  [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md)にまとめています
-- ドキュメント整備：世代安全な保存と大きなアプリの
-  squashfs イメージ分離方式を docs/persistence.md に追記。
-  `/opt/apps` の実例として esp32-uart-a2dp へのリンクを追加
+主な変更は OS 本体の squashfs 圧縮化（ハイブリッド構成）で、
+実機で MemAvailable が約 38MB 増加（約 97MB→約 135MB）しました。
+詳細は [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md)、
+変更履歴は [GitHub Releases](https://github.com/Chibiaoiro/openwrt-ckb01/releases)
+と [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
 アップグレードは従来通り、新しいイメージをモデム側
 `/data/uImage-initramfs.itb` へ転送して sync し、再起動するだけです
 （設定アーカイブはそのまま引き継がれます）。
-ロールバックは旧イメージ（1.0.7 等）を同じ手順で
-書き戻してください。手順の詳細は「恒久化」節と
+ロールバックは旧イメージを同じ手順で書き戻してください。
+手順の詳細は「恒久化」節と
 [docs/persistence.md](docs/persistence.md)、
 [docs/recovery.md](docs/recovery.md) を参照してください。
-
-### 1.0.7 の内容（おさらい）
-
-- Wi-Fi 予約メモリを 512MB 機向け構成（wcnss 95MB→55MB）に修正し、
-  MemTotal が約 41.9MB 増加（370,984kB→412,884kB）
-- 設定保存の世代安全化：完全性チェックを通った
-  アーカイブだけを世代回転（3 世代保持、サイズ上限と除外規則）
-- 自動保存の時計ゲート（NTP 同期前の保存連発を修正）
-- 軽量化：セルラー系・vnstat2・ddns・watchcat・iperf3 と
-  strongSwan/IKEv2 を削除
-- VPN：WireGuard に加え OpenVPN（mbedTLS 版）を同梱
-- zram swap を同梱（320MB / lzo-rle を既定に焼き込み）
-- LuCI の HTTPS 待ち受けを 8443 に変更
-- cp210x ドライバを焼き込み
-
-変更履歴の全体は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
 ### 既知の制限（従来通り）
 
