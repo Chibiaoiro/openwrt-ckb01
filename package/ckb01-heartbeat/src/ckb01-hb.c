@@ -226,7 +226,23 @@ static void serve_one(int lfd)
 
 	/* drain whatever the modem sent, then answer with the 107 byte reply */
 	recv(cfd, buf, sizeof(buf), MSG_DONTWAIT);
-	send(cfd, reply, REPLY_LEN, MSG_NOSIGNAL);
+	{
+		size_t sent = 0;
+
+		/* loop until the whole reply is out; a single send()
+		 * may write fewer bytes than requested */
+		while (sent < REPLY_LEN) {
+			int n = send(cfd, reply + sent, REPLY_LEN - sent,
+				     MSG_NOSIGNAL);
+
+			if (n > 0)
+				sent += n;
+			else if (n < 0 && errno == EINTR)
+				continue;
+			else
+				break;
+		}
+	}
 	close(cfd);
 
 	if (verbose)
@@ -385,7 +401,7 @@ static void dump(const char *what, const char *buf, size_t len)
 int main(int argc, char **argv)
 {
 	struct sigaction sa;
-	time_t next = 0;
+	long next_ms = 0;
 	int lfd = -1;
 
 	if (argc > 1 && !strcmp(argv[1], "--dump-reply")) {
@@ -399,6 +415,10 @@ int main(int argc, char **argv)
 
 		memcpy(req, req_prefix, len);
 		n = snprintf(req + len, sizeof(req) - len, req_json_fmt, SESSION_ID);
+		if (n < 0 || len + (size_t)n + 1 > sizeof(req)) {
+			fprintf(stderr, "--dump-req: request does not fit buffer\n");
+			return 1;
+		}
 		len += n + 1;
 		req[len - 1] = '\0';
 		dump("req", req, len);
@@ -431,7 +451,12 @@ int main(int argc, char **argv)
 			ip_ready = 0;
 		}
 
-		if (time(NULL) >= next) {
+		/* Schedule on the monotonic clock, not wall time: this
+		 * box boots at 1970 and NTP steps the clock later;
+		 * a wall-clock deadline could be stretched (or skipped)
+		 * by such a step, and the modem's ~35 s watchdog would
+		 * not care why the heartbeat was late. */
+		if (msec_now() >= next_ms) {
 			if (lfd >= 0) {
 				/* serve before and after the attempt, so a
 				 * slow client exchange can never starve the
@@ -440,7 +465,7 @@ int main(int argc, char **argv)
 				send_heartbeat();
 				serve_pending(lfd);
 			}
-			next = time(NULL) + INTERVAL;
+			next_ms = msec_now() + INTERVAL * 1000L;
 		}
 
 		if (lfd < 0) {

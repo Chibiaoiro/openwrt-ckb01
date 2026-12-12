@@ -2,16 +2,62 @@ name: build
 
 on:
   workflow_dispatch:
+  push:
+  pull_request:
+
+# Least privilege: builds and lint only read the repository.
+permissions:
+  contents: read
+
+# Re-dispatching cancels the previous manual build on the same ref,
+# but a push (lint-only run) must not cancel a manual build, hence
+# the event name in the group key.
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax checks (shell / python / C)
+        run: |
+          bash -n build.sh
+          for f in tools/initramfs-init \
+              files/etc/preinit \
+              files/lib/preinit/06_ckb01_hb \
+              files/lib/preinit/82_config_generate \
+              files/etc/init.d/ckb01-apps \
+              files/etc/init.d/ckb01-autosave \
+              files/etc/init.d/ckb01-settings \
+              files/usr/sbin/ckb01-save \
+              files/usr/sbin/ckb01-autosaved \
+              files/usr/sbin/ckb01-hb-start; do
+            sh -n "$f"
+          done
+          python3 -m py_compile tools/*.py tests/*.py
+          gcc -fsyntax-only -Wall -Wextra \
+            package/ckb01-heartbeat/src/ckb01-hb.c
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
+
   build:
+    needs: lint
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
 
       - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
+        # Pinned to a full commit SHA (main as of 2026-11-04) instead
+        # of the floating @main branch. The action moved from
+        # jlumbroso/ to lumbroso-commons/; Dependabot proposes bumps.
+        uses: lumbroso-commons/free-disk-space@cf1e78c50ca91e757bab3edc229027eebfc07871
         with:
           tool-cache: true
           android: true

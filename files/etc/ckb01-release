@@ -1,4 +1,4 @@
-CKB01 OpenWrt release 1.0.7 (candidate, not yet released)
-Built: (stamped at build time)
-Base: 1.0.6 minus strongSwan/IKEv2 + kmod-ipsec (IKEv2 dropped by user decision 2026-12-08; OpenVPN and WireGuard kept, OpenVPN is a must), generation-safe ckb01-save + generation-aware restore + payload-pruning autosave baked in (2026-12-10 archive-corruption fix, previously a boot-hook stopgap), zram defaults baked via uci-defaults (320MB, lzo-rle; archive UCI never reached zram init), kmod-usb-serial-cp210x baked in (ESP32 relay no longer needs to carry cp210x.ko)
+CKB01 OpenWrt release 1.0.9 (candidate, unreleased)
+Built: (stamped at build time from VERSION + date; see build.sh)
+Base: 1.0.6 minus strongSwan/IKEv2 + kmod-ipsec (IKEv2 dropped by user decision 2026-12-08; OpenVPN and WireGuard kept, OpenVPN is a must), generation-safe ckb01-save + generation-aware restore + payload-pruning autosave baked in (2026-12-10 archive-corruption fix, previously a boot-hook stopgap), zram defaults baked via uci-defaults (320MB, lzo-rle; archive UCI never reached zram init), kmod-usb-serial-cp210x baked in (ESP32 relay no longer needs to carry cp210x.ko), squashfs-hybrid OS compression (1.0.8)
 Kernel: Linux 6.18.55 (musashino205 mainline, oppo,ckb01), NAND controller stock-disabled

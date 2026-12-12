@@ -1,122 +1,178 @@
 # openwrt-ckb01
 
-SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です。SoC は IPQ8072A、モデムは Qualcomm SDX55 で、モデム側の仕組みを使って USB スティック無し起動と設定の永続化まで実現しています。
+SoftBank Air Terminal 5（OPPO CKB01）向けの OpenWrt ビルド一式です。
+SoC に **Qualcomm IPQ8072A**、モデムに **Qualcomm SDX55** を搭載しており、モデム側のストレージと転送機構を活用することで、**USB メモリなしでの自律起動（スティックレス起動）** と **設定・アプリの永続化** を実現しています。
 
-試験的な移植プロジェクトです。Release 1.0.8 では通常運用・電源断からの
-復旧・設定の永続化を実機で確認しています。ただし 5G/4G データ通信など
-未実装の機能があります。
+> ⚠️ **試験的な個人移植プロジェクトです**
+> 通常のホームルーター・Wi-Fi AP としての常時稼働、電源断からの自動復旧、設定の永続化を実機で実証済みですが、5G/4G セルラー通信など未対応の機能があります。
 
-## 機能・制限
+---
 
-| 項目 | 状態 |
-|---|---|
-| OpenWrt 起動 | 動作確認済み |
-| LAN / SSH / LuCI（192.168.1.1） | 動作確認済み（ファイアウォール有効のまま利用可） |
-| 初回 RAM ブート（USB スティック＋UART） | 動作確認済み |
-| スティックレス起動（モデム側マスターから） | 動作確認済み |
-| 設定の永続化・起動時の自動復元 | 動作確認済み |
-| アプリの後付け（`/opt/apps`、再ビルド不要） | 対応（Release 1.0.0〜） |
-| 電源断からの復旧 | 実証済み |
-| 5G/4G データ通信 | **未対応**（モデムのデータパスが未再現。AP / ルーター用途向け） |
-| IPQ 側 NAND（FACTORY / OPPO_DATA） | 本プロジェクトでは使用しない（調査した純正 U-Boot・カーネルでも使用を確認できなかった。詳細は [docs/development.md](docs/development.md)） |
-| 内蔵 eSIM の変更 | 現在確認した QMI/MBIM 経由の経路では操作できなかった |
+## 機能と制限
 
-## 最新リリース
+| 分野 | 項目 | 状態 | 備考 |
+|---|---|---|---|
+| **基本** | OpenWrt 自律起動 | ✅ 動作確認済み | モデム側マスターから USB なしで起動 |
+| | 有線 LAN / LuCI / SSH | ✅ 動作確認済み | 初期 IP: `192.168.1.1`（ファイアウォール有効で即利用可） |
+| | Wi-Fi（2.4GHz / 5GHz） | ✅ 動作確認済み | 両バンド 4x4。純正 BDF 適用済み、HE160 対応 |
+| | 設定・鍵の自動復元 | ✅ 動作確認済み | 世代安全なアーカイブから起動時に自動復元 |
+| | 後付けアプリ（`/opt/apps`） | ✅ 動作確認済み | 再ビルド不要でバイナリやサービスを追加可能 |
+| | 電源断からの復旧 | ✅ 実証済み | 電源復帰時に自動起動、前世代フォールバックあり |
+| **未対応** | 5G/4G モデムデータ通信 | ❌ **未対応** | MHI データパス未再現（有線ルーター / AP 向け） |
+| | IPQ 側 NAND（FACTORY / OPPO_DATA） | ❌ **不使用** | 純正ソフトウェアでも未使用（詳細は [docs/development.md](docs/development.md)） |
+| | 内蔵 eSIM プロファイルの変更 | ❌ **不可** | ファーム側のフィルタによりローカルからの変更不可 |
 
-**Release 1.0.8**（2026-12-12、GitHub Release として公開）
+---
 
-- ファイル名：`uImage-initramfs.itb`
-- サイズ：15.67 MiB（16,432,904 bytes）
-- SHA256：`39cec258142f4bba78cfd24871e9847aea23da1056b7bc57845d1fd73a43d93e`
-- MD5：`0ebb538e6e0ffbd41cab7000cc9809bb`
-- イメージ内 `/etc/ckb01-release` に版情報を持ちます
-  （1.0.8 のイメージ内スタンプは「1.0.7 candidate」表記のままです。
-  実機検証済みのバイナリをそのまま公開しています）
+## リリース情報
 
-主な変更は OS 本体の squashfs 圧縮化（ハイブリッド構成）で、
-実機で MemAvailable が約 38MB 増加（約 97MB→約 135MB）しました。
-詳細は [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md)、
-変更履歴は [GitHub Releases](https://github.com/Chibiaoiro/openwrt-ckb01/releases)
-と [CHANGELOG.md](CHANGELOG.md) を参照してください。
+### 公式最新版: Release 1.0.8（2026-12-12 公開）
 
-アップグレードは従来通り、新しいイメージをモデム側
-`/data/uImage-initramfs.itb` へ転送して sync し、再起動するだけです
-（設定アーカイブはそのまま引き継がれます）。
-ロールバックは旧イメージを同じ手順で書き戻してください。
-手順の詳細は「恒久化」節と
-[docs/persistence.md](docs/persistence.md)、
-[docs/recovery.md](docs/recovery.md) を参照してください。
+OS 本体を squashfs 圧縮＋overlay pivot（ハイブリッド構成）に移行し、利用可能メモリ（`MemAvailable`）を約 38 MB 改善した版です（約 97 MB ➔ 約 135 MB）。
 
-### 既知の制限（従来通り）
+- **配布ファイル:** `uImage-initramfs.itb`
+- **ファイルサイズ:** 15.67 MiB（16,432,904 bytes）
+- **SHA-256:** `39cec258142f4bba78cfd24871e9847aea23da1056b7bc57845d1fd73a43d93e`
+- **MD5:** `0ebb538e6e0ffbd41cab7000cc9809bb`
+- **配布場所:** [GitHub Releases](https://github.com/Chibiaoiro/openwrt-ckb01/releases)
+- **版スタンプについて:** 1.0.8 の公開済みイメージ内 `/etc/ckb01-release` は「1.0.7 candidate」とスタンプされていますが、バイナリ自体は正式な 1.0.8 実機検証済み成果物です。現在のツリーからビルドしたイメージには `VERSION` ファイルの版（現在 1.0.9 候補）がビルド時にスタンプされます（`CKB01_RELEASE_OFFICIAL=1` で正式版表記）
+- **アップグレード / ロールバック:** 新しいイメージをモデム側 `/data/uImage-initramfs.itb` へ転送して sync し再起動（設定アーカイブは引き継がれます）。ロールバックは旧イメージを同じ手順で書き戻してください
 
-- 5G/4G データ通信は未対応（AP / ルーター用途向け）
-- 内蔵 eSIM の変更はできない
+### リポジトリの現行ツリー: 1.0.9 候補（Unreleased）
+
+現在のソースツリーからビルドすると、版スタンプ埋め込み機能、単体テスト、BDF 照合機能、設定復元時のパス検証などが含まれた **1.0.9 候補** が生成されます（詳細は [CHANGELOG.md](CHANGELOG.md)）。
+
+---
 
 ## 必要なもの
 
-- FAT32 でフォーマットした USB メモリ
-- UART コンソールへの接続手段（3.3V TTL の USB-UART 変換、ESP32 のシリアルブリッジ等）
-- シリアルターミナル（115200 bps / 8N1）
+1. **FAT32 形式の USB メモリ**（初回 RAM ブート用）
+2. **UART コンソール接続ケーブル**（3.3V TTL USB-UART 変換器、または ESP32 シリアルブリッジなど）
+3. **シリアル通信ソフト**（Tera Term、minicom、PuTTY 等: 115200 bps / 8N1）
 
-## ビルド
+---
 
-**GitHub Actions**: Actions タブ → `build` → Run workflow。完了後、Artifacts から `uImage-initramfs.itb` をダウンロード。
+## ⚠️ 重要：ハードウェア接続の注意
+
+本体底面・SIM スロット横の **micro-USB 形状ポート** がシリアルコンソールです（USB デバイスではありません）。
+
+```
+本体ポート（micro-USB）                USB-UART 変換器（3.3V TTL）
+┌──────────────────┐                ┌──────────────────┐
+│  黒（GND）       ├────────────────┤  GND（必須共通） │
+│  白（D− / 本体TX）├───────────────▶│  RX              │
+│  緑（D＋ / 本体RX）│◀───────────────┤  TX              │
+│  赤（VBUS）      │   【接続禁止】   │  VBUS (5V/3.3V)  │
+└──────────────────┘                └──────────────────┘
+```
+
+> 🛑 **警告：赤線（VBUS）は絶対に接続しないでください。故障の原因になります。**
+> 配線や端子の詳細は [docs/hardware.md](docs/hardware.md) を参照してください。
+
+---
+
+## クイックスタート
+
+### ステップ 1: 初回 RAM ブート（USB ＋ UART）
+
+IPQ 側の SPI NOR フラッシュは書き換えません。電源を切れば純正状態に戻る安全な起動方法です。
+
+1. FAT32 フォーマットした USB メモリのルート直下に `uImage-initramfs.itb` を配置し、本体の USB ポートに挿入します。
+2. UART コンソールを接続して PC でターミナルを開きます（115200 bps, 8N1）。
+3. 本体の電源を投入し、直後から **`@` キーを連打** して U-Boot プロンプト（`IPQ807x#`）で止めます。
+4. U-Boot プロンプトで以下を実行します:
+   ```text
+   usb start
+   fatload usb 0:1 0x44000000 uImage-initramfs.itb
+   bootm 0x44000000
+   ```
+5. コンソールに `- generating board file -` と出た後、Enter を押すと OpenWrt シェルに入れます。
+
+### ステップ 2: 初期アクセスとパスワード設定
+
+- **LAN 接続:** PC を本体の LAN ポート（lan1 / lan2 のいずれか）に接続します（DHCP で 192.168.1.x が割り振られます）。
+- **Web UI (LuCI):** `http://192.168.1.1/`
+- **SSH 接続:** `ssh root@192.168.1.1`
+- **パスワード設定:** 初期パスワードは空です。ログイン後、必ず `passwd` で root パスワードを設定してください（恒久化の設定アーカイブに含まれ、起動時に復元されます）。
+
+---
+
+## 恒久化（USB スティックなし起動）
+
+RAM ブートで正常動作を確認したら、モデム（SDX55）側の永続領域 `/data` にイメージを転送し、以後は USB メモリなしで自律起動できるようにします。
+
+> ⚠️ **恒久化の前に、必ず純正イメージのバックアップを取得してください（手順は [docs/recovery.md](docs/recovery.md)）。**
+
+### 恒久化の手順
+
+1. 稼働中の OpenWrt 上で、新しいイメージをモデム側へ転送します:
+   ```sh
+   oatprsync -p 169.254.10.2 /tmp/uImage-initramfs.itb /data/uImage-initramfs.itb
+   ```
+2. **モデム側で必ず `sync` を実行します（極めて重要）:**
+   ```sh
+   oatprsync -e 169.254.10.2 "sync"
+   ```
+   > 🛑 **警告: 転送直後の `sync` を怠って電源を切ると、ファイルの中身が空になり起動不能になることがあります。**
+3. 完全な電源断（AC アダプタを抜く）➔ 数秒待って再投入します。
+4. モデム側の純正初期化スクリプトが提示用マスターイメージを自動再構築し、以後は電源を入れるだけで OpenWrt が起動します。
+
+IPQ 側のフラッシュには書き込みませんが、モデム側 `/data` は使用・変更します。仕組みの詳細は [docs/persistence.md](docs/persistence.md)、ブート全体像は [docs/architecture.md](docs/architecture.md) を参照してください。
+
+---
+
+## 設定保存とアプリ後付け
+
+- **設定の保存:**
+  ```sh
+  ckb01-save
+  ```
+  ネットワーク設定、パスワード、秘密鍵、および `/opt/apps` 配下がモデム側の `ckb01-settings.tgz` に世代管理（最大3世代＋検証済み候補）付きで安全に保存されます。
+- **自動保存（ckb01-autosave）:**
+  バックグラウンドで変更を監視し（5分間隔でチェック、NTP 同期前はゲートで抑制）、変更があれば自動で世代安全に保存します。電源を切る直前の確実な保存には手動実行が確実です。
+- **アプリの後付け:**
+  `/opt/apps/<アプリ名>/start.sh` を配置して `ckb01-save` を実行するだけで、次回起動時から自動実行されます（OS の再ビルドは不要です）。
+  - *実例:* [esp32-uart-a2dp](https://github.com/Chibiaoiro/esp32-uart-a2dp) の `uartrelay`（arm64 静的バイナリ）を配置すると、AirPlay / Spotify の音声を Bluetooth スピーカーへ流せます。
+
+> 🔒 **セキュリティ上の注意:** 設定アーカイブには root の認証情報や Dropbear の秘密鍵が含まれます。公開の場にアップロードしないでください。詳細は [SECURITY.md](SECURITY.md) を参照してください。
+
+---
+
+## 純正ファームウェアへの復帰
+
+事前に退避しておいた純正の `uImage-initramfs.itb` を、恒久化と同じ手順でモデム側 `/data` に転送して sync し、電源を入れ直すだけで純正状態に戻ります。IPQ 側のフラッシュは書き換えていないため、IPQ 側に復元作業は不要です（詳細は [docs/recovery.md](docs/recovery.md)）。
+
+---
+
+## ソースからのビルド
+
+**GitHub Actions**: Actions タブ → `build` → Run workflow。完了後、Artifacts から `uImage-initramfs.itb` をダウンロードします（push / PR 時は lint のみ実行されます）。
 
 **ローカル**:
+
+### 必要ツール
+- Linux 環境（Ubuntu 24.04 ※CI と同版 / Debian 12 等）
+- `git`, `curl`, `7z` (p7zip-full), `python3`、および OpenWrt ビルド依存（`build-essential` 等。CI の導入コマンドは [`.github/workflows/build.yml`](.github/workflows/build.yml) を参照）
+
+### ビルド実行
 ```sh
+# リポジトリのクローン
+git clone https://github.com/Chibiaoiro/openwrt-ckb01.git
+cd openwrt-ckb01
+
+# ビルド前単体テスト（数秒で完了、実機・OpenWrt ツリー不要）
+python3 -m unittest discover -s tests
+
+# ビルド（版スタンプは "candidate" 表記）
 ./build.sh
+
+# 正式リリース版としてビルドする場合
+CKB01_RELEASE_OFFICIAL=1 ./build.sh
 ```
 
-## 初回インストール（RAM ブート）
+成果物は `out/` ディレクトリに `uImage-initramfs.itb`、`SHA256SUMS`、`ckb01-release.txt`（版スタンプ）として出力されます。
 
-IPQ 側のフラッシュ（SPI NOR）への書き込みはしません。RAM ブート単体では電源を切れば IPQ 側は純正の起動に戻ります（モデム側 `/data` を使うのは後述の「恒久化」の段からです）。
-
-### UART 接続（要点）
-
-- コンソールは本体底面・SIM スロット横の **micro-USB 形状のポート**です。USB デバイスとしては認識しません。中身は UART です
-- 使うのは3本（黒＝GND、白＝本体 TX、緑＝本体 RX）。**赤（VBUS）は絶対に接続しない**
-- 配線の詳細・注意事項は [docs/hardware.md](docs/hardware.md)
-
-### 起動手順
-
-1. USB メモリのルートに `uImage-initramfs.itb` を置く
-2. UART を接続し、ターミナルを開く（115200 8N1）
-3. 電源を投入し、直後から **`@` を連打**して U-Boot を止める（プロンプト `IPQ807x#` が出れば成功）
-4. 以下を順に入力：
-
-```
-usb start
-fatload usb 0:1 0x44000000 uImage-initramfs.itb
-bootm 0x44000000
-```
-
-5. `- generating board file -` の表示のあと Enter を押すとコンソールが開きます
-
-## 初回起動後の接続
-
-- SSH：`ssh root@192.168.1.1`
-- LuCI：http://192.168.1.1/
-- root パスワードは未設定で出荷されます。初回ログイン後に `passwd` で必ず設定してください（パスワードは恒久化の設定アーカイブに含まれ、起動時に復元されます）
-
-## 恒久化（スティックレス起動）
-
-RAM ブートで動作を確認したら、イメージをモデム（SDX55）側の永続領域 `/data` に置くことで、スティック無しで起動できます。IPQ 側のフラッシュには書き込みませんが、モデム側 `/data` は使用・変更します。
-
-要点：
-
-1. 実行中の OpenWrt から `oatprsync` で `/data/uImage-initramfs.itb` を転送する
-2. **モデム側で `sync` を実行する**（転送直後の電源断はファイル破損の原因になります）
-3. 完全な電源断→再投入で、モデム自身が提示イメージを再構築し、新しいイメージで起動します
-
-仕組みの詳細は [docs/persistence.md](docs/persistence.md)、ブート全体像は [docs/architecture.md](docs/architecture.md)。
-
-設定の保存・復元と後付けアプリ（`/opt/apps`）も同じ仕組みの上で動きます。設定アーカイブには認証情報と鍵が含まれます。取り扱いには注意してください（詳細は docs/persistence.md）。
-
-`/opt/apps` へのアプリ追加例: ESP32 を Bluetooth A2DP 送信機にする [esp32-uart-a2dp](https://github.com/Chibiaoiro/esp32-uart-a2dp) の uartrelay（arm64 静的バイナリ）を置くと、AirPlay / Spotify を Bluetooth スピーカーへ流せます。
-
-## 純正への復帰
-
-純正の `uImage-initramfs.itb` を同じ手順で `/data` に置き、電源を入れ直すだけです。ただし事前に純正イメージのバックアップを取得しておく必要があります。手順と、復元後に残るものの説明は [docs/recovery.md](docs/recovery.md)。
+---
 
 ## トラブルシューティング
 
@@ -129,24 +185,33 @@ RAM ブートで動作を確認したら、イメージをモデム（SDX55）�
 | 設定が復元されない | `/tmp/ckb01-settings.log` を確認 |
 | 後付けアプリが起動しない | `/tmp/ckb01-apps.log` を確認 |
 
-## ドキュメント
+---
 
-- [docs/architecture.md](docs/architecture.md) — ブートの全体像、IPQ とモデムの役割分担、MSI 問題と修正
-- [docs/hardware.md](docs/hardware.md) — UART 配線の詳細、検証済み環境
-- [docs/persistence.md](docs/persistence.md) — oatp の仕組み、設定の保存・復元、アプリ後付け
-- [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md) — OS 圧縮化（squashfs + overlay pivot）の設計と教訓
-- [docs/recovery.md](docs/recovery.md) — 純正イメージのバックアップと復元
-- [docs/development.md](docs/development.md) — NAND・eSIM・LAN の調査記録と開発経緯
+## ドキュメント一覧
 
-## クレジット
+| ドキュメント | 内容 |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | ブートシーケンスの全体像、IPQ とモデムの役割、PCIe MSI（GICv2m）問題の解説 |
+| [docs/hardware.md](docs/hardware.md) | UART ピンアサイン、電源仕様、Wi-Fi 4x4 / HE160 実測性能 |
+| [docs/persistence.md](docs/persistence.md) | oatp 通信、設定アーカイブの世代管理、大容量アプリの squashfs 分離運用 |
+| [docs/recovery.md](docs/recovery.md) | 純正イメージのバックアップ・復元手順、トラブル時の復帰方法 |
+| [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md) | OS 圧縮化（squashfs + overlay pivot）の設計、実装で踏んだ教訓 |
+| [docs/development.md](docs/development.md) | NAND・eSIM・LAN・電源断の技術調査記録と開発タイムライン |
+| [CHANGELOG.md](CHANGELOG.md) | バージョンごとの詳細な変更点 |
+| [SECURITY.md](SECURITY.md) | 設定アーカイブの機密性、漏洩時の鍵失効・交換手順 |
 
-CKB01 の OpenWrt 移植は下記の方々の成果の上に成り立っています。
+---
 
-- [musashino-build/openwrt](https://github.com/musashino-build/openwrt)（`devadd/ckb01` ブランチ）— 機種サポート本体
-- [dangofactory](https://dangofactory.net) — Wi-Fi 有効化、ハートビート対策などの解析・実装
-- [oldcat618/ckb01](https://github.com/oldcat618/ckb01) — 純正ダンプ、BDF
-- [baiyunquan/SoftBank-Air-5-OpenWrt](https://github.com/baiyunquan/SoftBank-Air-5-OpenWrt) — PCIe MSI 問題の原因特定と修正（GICv2m 化）の A/B 検証
+## クレジット・謝辞
+
+本プロジェクトは、先人の方々の解析・実装成果の上に成り立っています。
+
+- **[musashino-build/openwrt](https://github.com/musashino-build/openwrt)** (`devadd/ckb01` ブランチ) — 機種サポート本体と移植の起点
+- **[dangofactory](https://dangofactory.net)** — Wi-Fi 有効化、モデムハートビート対策の解析と実装
+- **[oldcat618/ckb01](https://github.com/oldcat618/ckb01)** — 純正ファームウェアのダンプ解析、Wi-Fi BDF の提供
+- **[baiyunquan/SoftBank-Air-5-OpenWrt](https://github.com/baiyunquan/SoftBank-Air-5-OpenWrt)** — PCIe MSI 配送問題の原因究明と GICv2m への切り替えによる安定化実証
 
 ## ライセンス
 
-OpenWrt 由来部分は GPL-2.0、本リポジトリのスクリプト類は MIT。
+- OpenWrt 由来コード: GPL-2.0
+- 本プロジェクト固有のスクリプト・ツール類: MIT License

@@ -40,7 +40,16 @@ def board_entry(name, data):
     return ie(IE_BOARD, inner)
 
 
+def read_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
 def main():
+    if len(sys.argv) != 3:
+        print("usage: mkboard.py <dir-with-bdwlan-files> <output-file>",
+              file=sys.stderr)
+        return 2
     bdfdir, out_path = sys.argv[1], sys.argv[2]
 
     entries = []
@@ -48,17 +57,31 @@ def main():
         suffix = os.path.basename(p).split(".b")[-1]
         if not suffix.isdigit():
             continue
-        data = open(p, "rb").read()
+        data = read_bytes(p)
         if len(data) != BDF_SIZE:
             print("skip %s (size %d)" % (p, len(data)), file=sys.stderr)
             continue
         entries.append(("bus=ahb,qmi-chip-id=0,qmi-board-id=%s" % suffix, data))
+    if not entries:
+        print("warning: no numbered bdwlan.b* BDF files found; "
+              "packing the default BDF only", file=sys.stderr)
 
     # The stock DTS says qcom,board-id = <0x08 0x00> and there is no
     # bdwlan.b08, so the vendor default bdwlan.bin is the BDF this device
     # uses. Mainline ath11k asks for qmi-board-id=255, so bind that name
     # (and the bus fallback) to bdwlan.bin as well.
-    default = open(os.path.join(bdfdir, "bdwlan.bin"), "rb").read()
+    default_path = os.path.join(bdfdir, "bdwlan.bin")
+    if not os.path.exists(default_path):
+        print("mkboard: missing %s" % default_path, file=sys.stderr)
+        return 1
+    default = read_bytes(default_path)
+    if len(default) != BDF_SIZE:
+        # Numbered entries are size-checked above; the default BDF is
+        # the one actually used on this device, so a wrong-sized one
+        # must fail loudly instead of being packed silently.
+        print("mkboard: %s has size %d, expected %d; refusing to pack it"
+              % (default_path, len(default), BDF_SIZE), file=sys.stderr)
+        return 1
     entries.insert(0, ("bus=ahb,qmi-chip-id=0,qmi-board-id=255", default))
     entries.append(("bus=ahb", default))
 
@@ -69,7 +92,8 @@ def main():
     with open(out_path, "wb") as f:
         f.write(blob)
     print("board-2.bin  %d bytes  entries=%d" % (len(blob), len(entries)))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
