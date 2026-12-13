@@ -72,6 +72,7 @@ rm -f "$NEW"
 cat > "$EXCL" <<'EOF'
 opt/apps/*/payload
 opt/apps/*/cache
+opt/apps/*/state/cache
 opt/apps/*/tmp
 opt/apps/soloist/soloist_release_arm64.tar.gz
 opt/apps/soloist/glibc
