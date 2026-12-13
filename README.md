@@ -26,21 +26,20 @@ SoC に **Qualcomm IPQ8072A**、モデムに **Qualcomm SDX55** を搭載して�
 
 ## リリース情報
 
-### 公式最新版: Release 1.0.8（2026-12-12 公開）
+### 公式最新版: Release 1.0.9（2026-12-13 公開）
 
-OS 本体を squashfs 圧縮＋overlay pivot（ハイブリッド構成）に移行し、利用可能メモリ（`MemAvailable`）を約 38 MB 改善した版です（約 97 MB ➔ 約 135 MB）。
+ビルド基盤・安全性・検証基盤の改善一式（版スタンプ埋め込み、BDF
+SHA256 照合、設定復元時のパス検証、単体テスト＋CI ゲート等。
+詳細は [CHANGELOG.md](CHANGELOG.md)）。実機投入・全ゲート確認済み
+（空きメモリ約 157 MB、全アプリ自動復帰、設定保存往復 OK）。
 
 - **配布ファイル:** `uImage-initramfs.itb`
-- **ファイルサイズ:** 15.67 MiB（16,432,904 bytes）
-- **SHA-256:** `39cec258142f4bba78cfd24871e9847aea23da1056b7bc57845d1fd73a43d93e`
-- **MD5:** `0ebb538e6e0ffbd41cab7000cc9809bb`
+- **ファイルサイズ:** 15.68 MiB（16,436,580 bytes）
+- **SHA-256:** `07b95b0afed560ae13c0e189ec09b75237fefa32c10fe41b5ceed60160e79dd6`
+- **MD5:** `9fcb7a8fba5ccfde0e9159ecb8174065`
 - **配布場所:** [GitHub Releases](https://github.com/Chibiaoiro/openwrt-ckb01/releases)
-- **版スタンプについて:** 1.0.8 の公開済みイメージ内 `/etc/ckb01-release` は「1.0.7 candidate」とスタンプされていますが、バイナリ自体は正式な 1.0.8 実機検証済み成果物です。現在のツリーからビルドしたイメージには `VERSION` ファイルの版（現在 1.0.9 候補）がビルド時にスタンプされます（`CKB01_RELEASE_OFFICIAL=1` で正式版表記）
+- **版スタンプについて:** 1.0.9 の公開済みイメージ内 `/etc/ckb01-release` は「1.0.9 (candidate, unreleased build)」とスタンプされていますが、バイナリ自体は正式な 1.0.9 実機検証済み成果物です
 - **アップグレード / ロールバック:** 新しいイメージをモデム側 `/data/uImage-initramfs.itb` へ転送して sync し再起動（設定アーカイブは引き継がれます）。ロールバックは旧イメージを同じ手順で書き戻してください
-
-### リポジトリの現行ツリー: 1.0.9 候補（Unreleased）
-
-現在のソースツリーからビルドすると、版スタンプ埋め込み機能、単体テスト、BDF 照合機能、設定復元時のパス検証などが含まれた **1.0.9 候補** が生成されます（詳細は [CHANGELOG.md](CHANGELOG.md)）。
 
 ---
 
