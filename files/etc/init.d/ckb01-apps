@@ -3,15 +3,20 @@
 # persistence: apps live in the settings archive and are restored
 # to /opt/apps by ckb01-settings). Each app ships an executable
 # start.sh in its own directory, /opt/apps/<name>/start.sh.
-# Runs detached and waits (bounded, ~2 minutes) for the settings
-# restore to finish, so boot is never blocked; if there is no
-# /opt/apps it exits silently.
+# Runs detached and waits (bounded; see loop below) for the
+# settings restore to finish, so boot is never blocked; if there
+# is no /opt/apps it exits silently.
 START=99
 
 start() {
 	(
 		i=0
-		while [ ! -f /tmp/ckb01-settings.done ] && [ $i -lt 40 ]; do
+		# ckb01-settings probes the modem for up to 80x3s (plus
+		# per-generation download time) before touching the done
+		# flag; wait a little longer than that so a slow modem
+		# does not make us miss the autostart window. (This used
+		# to cap at 40x3s=120s, shorter than the probe budget.)
+		while [ ! -f /tmp/ckb01-settings.done ] && [ $i -lt 100 ]; do
 			sleep 3
 			i=$((i + 1))
 		done

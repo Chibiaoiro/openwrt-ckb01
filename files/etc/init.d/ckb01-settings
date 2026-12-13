@@ -27,6 +27,11 @@ OATPC=/usr/sbin/oatprsync
 export LD_LIBRARY_PATH=/usr/lib/oatp
 MODEM=169.254.10.2
 LOGF=/tmp/ckb01-settings.log
+# Set to 1 once an archive has actually been extracted over /.
+# refresh_network() only makes sense then: with no restore, netifd
+# is already running the image config and restarting it (plus the
+# dnsmasq stop-wait-start bounce) is pointless churn at boot.
+restored=0
 
 log() {
 	logger -t ckb01-settings "$1"
@@ -50,6 +55,15 @@ check_tgz() {
 	# $1 = local .tgz. Integrity + required entries + stamp warn.
 	local stamp ver req
 	tar -tzf "$1" > /tmp/ckb01-restore.list 2>/dev/null || return 1
+	# The archive is extracted over / as root. Refuse absolute paths
+	# and parent-directory traversal so a hostile or corrupt archive
+	# cannot escape the rootfs. (Legitimate saves contain relative
+	# etc/... / opt/apps/... entries, optionally ./-prefixed.)
+	if grep -qE '^/|(^|/)\.\.(/|$)' /tmp/ckb01-restore.list; then
+		log "archive $1 contains absolute or parent-traversing paths, rejecting"
+		rm -f /tmp/ckb01-restore.list
+		return 1
+	fi
 	for req in etc/config/network etc/passwd etc/shadow; do
 		# Accept both archive layouts: ./etc/... (pre-hybrid
 		# staging-copy saves) and etc/... (hybrid-minimal saves).
@@ -98,7 +112,7 @@ restore_from_modem() {
 		return 1
 	fi
 	check_tgz "$localf" || return 1
-	tar -xzf "$localf" -C / 2>/dev/null
+	tar -xzf "$localf" -C / 2>/dev/null && restored=1
 }
 
 modem_ready() {
@@ -136,6 +150,7 @@ restore_all() {
 		if [ -f /mnt/ckb01sys/ckb01-settings.tgz ] && \
 		   check_tgz /mnt/ckb01sys/ckb01-settings.tgz && \
 		   tar -xzf /mnt/ckb01sys/ckb01-settings.tgz -C / 2>/dev/null; then
+			restored=1
 			log "settings restored from boot stick ($part); re-save with ckb01-save to migrate to the modem"
 		else
 			log "no usable settings archive on boot stick"
@@ -166,5 +181,13 @@ refresh_network() {
 }
 
 start() {
-	( restore_all; refresh_network; touch /tmp/ckb01-settings.done ) </dev/null >/dev/null 2>&1 &
+	(
+		restore_all
+		if [ "$restored" = "1" ]; then
+			refresh_network
+		else
+			log "no settings archive restored; keeping image network config"
+		fi
+		touch /tmp/ckb01-settings.done
+	) </dev/null >/dev/null 2>&1 &
 }

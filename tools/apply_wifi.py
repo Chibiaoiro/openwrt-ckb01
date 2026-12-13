@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Apply the CKB01 Wi-Fi (ath11k) enablement to the OpenWrt tree.
 
-Idempotent.  Run inside the build VM:  python3 apply_wifi.py [--dry-run]
+Idempotent.  Run inside the build VM:
+  python3 apply_wifi.py <openwrt-tree> <board-2.bin> [--dry-run]
 
 What it changes (evidence in ~/ckb01/patches/WIFI_CKB01.md):
 
@@ -28,9 +29,18 @@ import os
 import shutil
 import sys
 
-TREE = os.path.abspath(sys.argv[1])
-BOARD = os.path.abspath(sys.argv[2])
-DRY = "--dry-run" in sys.argv
+def parse_args(argv):
+    dry = "--dry-run" in argv
+    positional = [a for a in argv if a != "--dry-run"]
+    if len(positional) != 2:
+        print("usage: apply_wifi.py <openwrt-tree> <board-2.bin> [--dry-run]",
+              file=sys.stderr)
+        raise SystemExit(2)
+    return (os.path.abspath(positional[0]),
+            os.path.abspath(positional[1]), dry)
+
+
+TREE, BOARD, DRY = parse_args(sys.argv[1:])
 
 DTS = os.path.join(TREE, "target/linux/qualcommax/dts/ipq8072-ckb01.dts")
 PKG_DIR = os.path.join(TREE, "package/firmware/ckb01-wifi")
@@ -211,9 +221,26 @@ def step_dts():
         write(DTS, s)
 
 
+def read_bytes(p):
+    with open(p, "rb") as f:
+        return f.read()
+
+
 def step_package():
+    dest = os.path.join(PKG_DIR, "files", "board-2.bin")
     if os.path.exists(os.path.join(PKG_DIR, "Makefile")):
-        print("  ckb01-wifi: already present")
+        # Package exists from a previous run, but board-2.bin may have
+        # been packed from an older BDF. Refresh it instead of silently
+        # keeping the stale copy.
+        if os.path.isfile(dest) and read_bytes(dest) == read_bytes(BOARD):
+            print("  ckb01-wifi: already present, board-2.bin up to date")
+            return
+        if DRY:
+            print("  [dry-run] would update", dest)
+            return
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(BOARD, dest)
+        print("  ckb01-wifi: updated board-2.bin")
         return
     if DRY:
         print("  [dry-run] would create", PKG_DIR)
@@ -221,7 +248,7 @@ def step_package():
     os.makedirs(os.path.join(PKG_DIR, "files"), exist_ok=True)
     with open(os.path.join(PKG_DIR, "Makefile"), "w", encoding="utf-8") as f:
         f.write(PKG_MAKEFILE)
-    shutil.copyfile(BOARD, os.path.join(PKG_DIR, "files", "board-2.bin"))
+    shutil.copyfile(BOARD, dest)
     print("  ckb01-wifi: created package + board-2.bin")
 
 

@@ -17,6 +17,7 @@ and shipping only libc.so made /init fail to exec at all
 Any unresolved dependency is a hard error here, at build time,
 instead of a reboot loop on the device.
 """
+import glob
 import os
 import struct
 import sys
@@ -108,6 +109,9 @@ def library_closure(rootfs, seed_paths):
 
 
 def main():
+    if len(sys.argv) != 4:
+        sys.exit("usage: mk_initramfs_list.py "
+                 "<rootfs_dir> <rootfs.squashfs> <init_script>")
     rootfs, squashfs, init_script = sys.argv[1:4]
     for path in (rootfs, squashfs, init_script):
         if not os.path.exists(path):
@@ -122,6 +126,20 @@ def main():
     # musl loader symlink target must exist even if some future
     # busybox stops listing libc.so in DT_NEEDED.
     libs.setdefault("/lib/libc.so", os.path.realpath(libc))
+
+    # musl loader name is arch-specific (ld-musl-aarch64.so.1 here);
+    # derive it from the rootfs instead of hardcoding, and fail at
+    # build time if it is absent (a wrong loader name means /init
+    # cannot exec at all on the device).
+    loaders = sorted(os.path.basename(p) for p in
+                     glob.glob(os.path.join(rootfs, "lib", "ld-musl-*.so.1")))
+    if not loaders:
+        sys.exit("mk_initramfs_list: no /lib/ld-musl-*.so.1 loader "
+                 f"in rootfs {rootfs}")
+    if len(loaders) > 1:
+        print(f"mk_initramfs_list: warning: multiple musl loaders "
+              f"{loaders}, using {loaders[0]}", file=sys.stderr)
+    loader = loaders[0]
 
     lines = [
         "dir /bin 755 0 0",
@@ -148,7 +166,7 @@ def main():
     for dest in sorted(libs):
         lines.append(f"file {dest} {os.path.abspath(libs[dest])} 755 0 0")
     lines += [
-        "slink /lib/ld-musl-aarch64.so.1 libc.so 777 0 0",
+        f"slink /lib/{loader} libc.so 777 0 0",
         f"file /rootfs.squashfs {os.path.abspath(squashfs)} 644 0 0",
     ]
     for applet in APPLETS:

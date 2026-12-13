@@ -28,7 +28,7 @@
 #     mountpoints and caches under /opt/apps are excluded, and an
 #     archive over the size cap aborts the save loudly instead of
 #     uploading. (Soloist's payload lives on modem /data/apps/;
-#     see hybrid-minimal/README.md.)
+#     see docs/persistence.md, "アプリの後付け".)
 #
 # Contents: /etc configuration, credentials, dropbear host keys,
 # /opt/apps (small app dirs only: start scripts, env, state),
@@ -50,7 +50,16 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 	exit 0
 fi
 EXCL=/tmp/ckb01-save.excl
-trap 'rmdir "$LOCK" 2>/dev/null; rm -f "$NEW" "$EXCL" /ckb01-release.stamp' EXIT INT TERM
+cleanup() {
+	rmdir "$LOCK" 2>/dev/null
+	rm -f "$NEW" "$EXCL" /ckb01-release.stamp
+}
+trap cleanup EXIT
+# Without an explicit exit, a trapped INT/TERM would run cleanup
+# and then *resume* the script mid-save. Exit instead; the EXIT
+# trap above still releases the lock and removes temp files.
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 rm -f "$NEW"
 # Build directly from / — no staging copy in RAM. Excludes keep
@@ -63,6 +72,7 @@ rm -f "$NEW"
 cat > "$EXCL" <<'EOF'
 opt/apps/*/payload
 opt/apps/*/cache
+opt/apps/*/state/cache
 opt/apps/*/tmp
 opt/apps/soloist/soloist_release_arm64.tar.gz
 opt/apps/soloist/glibc
@@ -90,7 +100,7 @@ rm -f /ckb01-release.stamp "$EXCL"
 size_kb=$(( $(wc -c < "$NEW") / 1024 ))
 if [ "$size_kb" -gt "$MAX_ARCHIVE_KB" ]; then
 	echo "ckb01-save: archive is ${size_kb}KB, over cap ${MAX_ARCHIVE_KB}KB; refusing to upload" >&2
-	echo "ckb01-save: a heavy app payload probably leaked into /opt/apps; see hybrid-minimal README" >&2
+	echo "ckb01-save: a heavy app payload probably leaked into /opt/apps; see docs/persistence.md (payload separation)" >&2
 	exit 1
 fi
 tar -tzf "$NEW" > /tmp/ckb01-save.list 2>/dev/null || {
