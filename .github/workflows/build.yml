@@ -3,15 +3,28 @@ name: build
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    # Full build only when something that lands in the image (or
+    # the build itself) changed; docs-only pushes stay lint-only.
+    paths:
+      - 'files/**'
+      - 'package/**'
+      - 'patches/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'build.sh'
+      - 'config.seed'
+      - 'VERSION'
+      - '.github/workflows/build.yml'
   pull_request:
 
 # Least privilege: builds and lint only read the repository.
 permissions:
   contents: read
 
-# Re-dispatching cancels the previous manual build on the same ref,
-# but a push (lint-only run) must not cancel a manual build, hence
-# the event name in the group key.
+# A newer run cancels the previous one for the same event+ref,
+# but a push must not cancel a manual build, hence the event name
+# in the group key.
 concurrency:
   group: build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
@@ -47,7 +60,7 @@ jobs:
 
   build:
     needs: lint
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
