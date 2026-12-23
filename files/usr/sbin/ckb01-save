@@ -81,7 +81,12 @@ EOF
 # ckb01-release.stamp at the archive root, etc/... and opt/apps/...
 # below it. BusyBox tar has no multi -C, so stage the stamp at /
 # (tmpfs, removed by the trap) and archive it by name.
-FILES="etc/config etc/passwd etc/shadow etc/group etc/dropbear opt/apps"
+# /opt/apps does not exist on a fresh install until the first app
+# is added; create it so tar does not fail (issue #5). Same for
+# etc/dropbear if dropbear was never started.
+mkdir -p /opt/apps
+FILES="etc/config etc/passwd etc/shadow etc/group opt/apps"
+[ -d /etc/dropbear ] && FILES="$FILES etc/dropbear"
 if [ -f /etc/ckb01-release ]; then
 	cp /etc/ckb01-release /ckb01-release.stamp
 	FILES="ckb01-release.stamp etc/ckb01-release $FILES"
