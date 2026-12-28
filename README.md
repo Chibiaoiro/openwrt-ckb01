@@ -198,6 +198,7 @@ CKB01_RELEASE_OFFICIAL=1 ./build.sh
 | [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md) | OS 圧縮化（squashfs + overlay pivot）の設計、実装で踏んだ教訓 |
 | [docs/development.md](docs/development.md) | NAND・eSIM・LAN・電源断の技術調査記録と開発タイムライン |
 | [docs/simlock.md](docs/simlock.md) | SIMロック（SPロック）の調査結果。verify_left=255は表示の頭打ちで試行回数は有限 |
+| [docs/oatp.md](docs/oatp.md) | IPQ↔モデム間の純正チャネル oatp のプロトコル仕様（Thrift、ポート、RPC、セキュリティ） |
 | [CHANGELOG.md](CHANGELOG.md) | バージョンごとの詳細な変更点 |
 | [SECURITY.md](SECURITY.md) | 設定アーカイブの機密性、漏洩時の鍵失効・交換手順 |
 
