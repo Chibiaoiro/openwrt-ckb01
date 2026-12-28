@@ -21,6 +21,7 @@ SoC に **Qualcomm IPQ8072A**、モデムに **Qualcomm SDX55** を搭載して�
 | **未対応** | 5G/4G モデムデータ通信 | ❌ **未対応** | MHI データパス未再現（有線ルーター / AP 向け） |
 | | IPQ 側 NAND（FACTORY / OPPO_DATA） | ❌ **不使用** | 純正ソフトウェアでも未使用（詳細は [docs/development.md](docs/development.md)） |
 | | 内蔵 eSIM プロファイルの変更 | ❌ **不可** | ファーム側のフィルタによりローカルからの変更不可 |
+| | SIMロック解除 | ❌ **不可** | SPロックで通常のSoftBank SIMも拒否。試行回数に有限の上限あり（詳細は [docs/simlock.md](docs/simlock.md)） |
 
 ---
 
@@ -196,6 +197,7 @@ CKB01_RELEASE_OFFICIAL=1 ./build.sh
 | [docs/recovery.md](docs/recovery.md) | 純正イメージのバックアップ・復元手順、トラブル時の復帰方法 |
 | [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md) | OS 圧縮化（squashfs + overlay pivot）の設計、実装で踏んだ教訓 |
 | [docs/development.md](docs/development.md) | NAND・eSIM・LAN・電源断の技術調査記録と開発タイムライン |
+| [docs/simlock.md](docs/simlock.md) | SIMロック（SPロック）の調査結果。verify_left=255は表示の頭打ちで試行回数は有限 |
 | [CHANGELOG.md](CHANGELOG.md) | バージョンごとの詳細な変更点 |
 | [SECURITY.md](SECURITY.md) | 設定アーカイブの機密性、漏洩時の鍵失効・交換手順 |
 
