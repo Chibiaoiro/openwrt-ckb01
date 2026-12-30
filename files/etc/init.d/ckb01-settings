@@ -129,6 +129,7 @@ restore_all() {
 			for gen in ckb01-settings.tgz ckb01-settings.tgz.bak \
 			           ckb01-settings.tgz.bak2 ckb01-settings.tgz.new; do
 				if restore_from_modem "/data/$gen"; then
+					echo modem > /tmp/ckb01-settings.source
 					log "settings restored from modem archive $gen (attempt $i)"
 					return 0
 				fi
@@ -151,7 +152,8 @@ restore_all() {
 		   check_tgz /mnt/ckb01sys/ckb01-settings.tgz && \
 		   tar -xzf /mnt/ckb01sys/ckb01-settings.tgz -C / 2>/dev/null; then
 			restored=1
-			log "settings restored from boot stick ($part); re-save with ckb01-save to migrate to the modem"
+			echo stick > /tmp/ckb01-settings.source
+			log "settings restored from boot stick ($part); ckb01-save will save back to the stick"
 		else
 			log "no usable settings archive on boot stick"
 		fi

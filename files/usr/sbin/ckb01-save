@@ -128,6 +128,53 @@ if [ -n "$CKB01_SAVE_DRYRUN" ]; then
 fi
 rm -f /tmp/ckb01-save.list
 
+# --- stick mode: restored from stick (or modem link absent) ---
+# Save back to the boot stick instead of the modem, with the same
+# generation rotation (.bak/.bak2 + md5 sidecars). This keeps a
+# modem-less unit (stick boot only) persistent across reboots.
+if [ "$(cat /tmp/ckb01-settings.source 2>/dev/null)" = stick ] || \
+   [ ! -e /sys/class/net/mhi_swip0 ]; then
+	part=
+	for d in /sys/block/sd*; do
+		sz=$(cat "$d/size" 2>/dev/null)
+		[ -n "$sz" ] && [ "$sz" -gt 1000000 ] || continue
+		[ -b "/dev/${d##*/}1" ] && part="/dev/${d##*/}1" && break
+	done
+	[ -n "$part" ] || { echo "ckb01-save: stick mode but no boot stick found" >&2; exit 1; }
+	mkdir -p /mnt/ckb01sys
+	mount -t vfat "$part" /mnt/ckb01sys || {
+		echo "ckb01-save: cannot mount boot stick $part" >&2; exit 1; }
+	cp "$NEW" /mnt/ckb01sys/ckb01-settings.tgz.new
+	echo "$local_md5" > /mnt/ckb01sys/ckb01-settings.tgz.new.md5
+	sync
+	actual=$(md5sum /mnt/ckb01sys/ckb01-settings.tgz.new | cut -d' ' -f1)
+	if [ "$actual" != "$local_md5" ]; then
+		echo "ckb01-save: stick write verification failed; generations untouched" >&2
+		umount /mnt/ckb01sys; exit 1
+	fi
+	cd /mnt/ckb01sys
+	main_ok=0
+	if [ -f ckb01-settings.tgz ]; then
+		if [ ! -f ckb01-settings.tgz.md5 ] || \
+		   [ "$(md5sum ckb01-settings.tgz | cut -d' ' -f1)" = "$(cat ckb01-settings.tgz.md5)" ]; then
+			main_ok=1
+		fi
+	fi
+	if [ $main_ok = 1 ]; then
+		[ -f ckb01-settings.tgz.bak ] && mv ckb01-settings.tgz.bak ckb01-settings.tgz.bak2
+		[ -f ckb01-settings.tgz.bak.md5 ] && mv ckb01-settings.tgz.bak.md5 ckb01-settings.tgz.bak2.md5
+		mv ckb01-settings.tgz ckb01-settings.tgz.bak
+		[ -f ckb01-settings.tgz.md5 ] && mv ckb01-settings.tgz.md5 ckb01-settings.tgz.bak.md5
+	fi
+	mv ckb01-settings.tgz.new ckb01-settings.tgz
+	mv ckb01-settings.tgz.new.md5 ckb01-settings.tgz.md5
+	sync
+	cd /
+	umount /mnt/ckb01sys
+	echo "ckb01-save: settings saved to boot stick ($part, ${size_kb}KB)"
+	exit 0
+fi
+
 # --- upload under a new name, flush, verify ---
 $OATPC -p $MODEM "$NEW" "$ARCHIVE.new"
 # Modem-side write cache: sync before verifying (observed
