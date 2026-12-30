@@ -18,9 +18,12 @@
 #    truncated-but-listable archive is rejected whole instead of
 #    half-restoring over /.
 # Everything else (detached probe up to ~4 min for the modem oatp
-# service, release-stamp warning, stick fallback, network/dnsmasq
-# refresh, done flag for ckb01-apps) is kept from the current
-# script, including its field lessons.
+# service, release-stamp warning, network/dnsmasq refresh, done
+# flag for ckb01-apps) is kept from the current script, including
+# its field lessons.
+# Restore order: USB boot stick first, then modem generations.
+# A dead or unreachable modem must not stall recovery for the
+# ~4 min oatp probe window when the stick already holds an archive.
 START=12
 
 OATPC=/usr/sbin/oatprsync
@@ -122,8 +125,41 @@ modem_ready() {
 	[ -s /tmp/ckb01-md5 ]
 }
 
+restore_from_stick() {
+	# USB boot stick archive. Wait briefly for enumeration: this
+	# runs at START=12, and a recovery RAM boot already used the
+	# stick in U-Boot so it is usually present immediately.
+	local i part
+	part=
+	for i in 1 2 3 4 5; do
+		part=$(find_boot_part) && break
+		sleep 1
+	done
+	[ -n "$part" ] || return 1
+	mkdir -p /mnt/ckb01sys
+	if mount -t vfat -o ro "$part" /mnt/ckb01sys 2>/dev/null; then
+		if [ -f /mnt/ckb01sys/ckb01-settings.tgz ] && \
+		   check_tgz /mnt/ckb01sys/ckb01-settings.tgz && \
+		   tar -xzf /mnt/ckb01sys/ckb01-settings.tgz -C / 2>/dev/null; then
+			restored=1
+			log "settings restored from boot stick ($part); re-save with ckb01-save to migrate to the modem"
+			umount /mnt/ckb01sys
+			return 0
+		fi
+		log "no usable settings archive on boot stick"
+		umount /mnt/ckb01sys
+	fi
+	return 1
+}
+
 restore_all() {
-	local i part gen
+	local i gen
+	# USB first: recovery with a dead modem must not wait ~4 min
+	# for oatp before reading the stick.
+	if restore_from_stick; then
+		return 0
+	fi
+	log "boot stick had no usable settings archive, trying modem"
 	for i in $(seq 1 80); do
 		if modem_ready; then
 			for gen in ckb01-settings.tgz ckb01-settings.tgz.bak \
@@ -134,29 +170,16 @@ restore_all() {
 				fi
 				log "modem archive $gen unusable, trying next generation"
 			done
-			log "all modem archive generations unusable, trying stick"
+			log "all modem archive generations unusable"
 			break
 		fi
 		sleep 3
 	done
-	part=
-	for i in 1 2 3 4 5; do
-		part=$(find_boot_part) && break
-		sleep 1
-	done
-	[ -n "$part" ] || { log "no settings archive found (modem or stick)"; return 0; }
-	mkdir -p /mnt/ckb01sys
-	if mount -t vfat -o ro "$part" /mnt/ckb01sys 2>/dev/null; then
-		if [ -f /mnt/ckb01sys/ckb01-settings.tgz ] && \
-		   check_tgz /mnt/ckb01sys/ckb01-settings.tgz && \
-		   tar -xzf /mnt/ckb01sys/ckb01-settings.tgz -C / 2>/dev/null; then
-			restored=1
-			log "settings restored from boot stick ($part); re-save with ckb01-save to migrate to the modem"
-		else
-			log "no usable settings archive on boot stick"
-		fi
-		umount /mnt/ckb01sys
+	# Stick may have appeared during the modem wait.
+	if restore_from_stick; then
+		return 0
 	fi
+	log "no settings archive found (modem or stick)"
 }
 
 refresh_network() {
