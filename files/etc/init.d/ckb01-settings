@@ -24,6 +24,11 @@
 # Restore order: USB boot stick first, then modem generations.
 # A dead or unreachable modem must not stall recovery for the
 # ~4 min oatp probe window when the stick already holds an archive.
+# Stick restore uses the same generation order and save-time md5
+# sidecars as the modem path. ckb01-save writes the stick as:
+#   .new + .new.md5, then (if main is intact) bak->bak2, main->bak,
+#   then .new->main. A power loss after main is renamed to .bak
+#   leaves a good .bak (and possibly .new) with no main archive.
 START=12
 
 OATPC=/usr/sbin/oatprsync
@@ -125,11 +130,66 @@ modem_ready() {
 	[ -s /tmp/ckb01-md5 ]
 }
 
+restore_stick_archive() {
+	# $1 = local archive path on the mounted stick. Verify the
+	# save-time md5 sidecar when present, then check and extract.
+	# Missing sidecars are accepted for older archives, matching
+	# restore_from_modem.
+	local path expect actual root
+	path=$1
+	[ -f "$path" ] || return 1
+	[ -s "$path" ] || return 1
+	expect=
+	if [ -f "$path.md5" ]; then
+		expect=$(cut -d' ' -f1 "$path.md5" 2>/dev/null)
+	fi
+	actual=$(md5sum "$path" 2>/dev/null | cut -d' ' -f1)
+	if [ -n "$expect" ] && [ "$actual" != "$expect" ]; then
+		log "archive $path md5 mismatch (sidecar $expect != actual $actual), rejecting"
+		return 1
+	fi
+	check_tgz "$path" || return 1
+	# Production extracts over /. Unit tests set CKB01_RESTORE_ROOT.
+	root=${CKB01_RESTORE_ROOT:-/}
+	tar -xzf "$path" -C "$root" 2>/dev/null || return 1
+	restored=1
+	return 0
+}
+
+restore_stick_generations() {
+	# $1 = directory holding stick archives, $2 = log label.
+	# Order matches ckb01-save rotation and restore_from_modem:
+	# main, .bak, .bak2, then the verified .new candidate.
+	local dir label gen
+	dir=$1
+	label=$2
+	for gen in ckb01-settings.tgz ckb01-settings.tgz.bak \
+	           ckb01-settings.tgz.bak2 ckb01-settings.tgz.new; do
+		if restore_stick_archive "$dir/$gen"; then
+			echo stick > /tmp/ckb01-settings.source
+			log "settings restored from boot stick ($label) archive $gen; ckb01-save will save back to the stick"
+			return 0
+		fi
+		if [ -f "$dir/$gen" ]; then
+			log "boot stick archive $gen unusable, trying next generation"
+		fi
+	done
+	return 1
+}
+
 restore_from_stick() {
 	# USB boot stick archive. Wait briefly for enumeration: this
 	# runs at START=12, and a recovery RAM boot already used the
 	# stick in U-Boot so it is usually present immediately.
+	# CKB01_STICK_DIR skips device discovery/mount for unit tests.
 	local i part
+	if [ -n "${CKB01_STICK_DIR:-}" ]; then
+		if restore_stick_generations "$CKB01_STICK_DIR" "$CKB01_STICK_DIR"; then
+			return 0
+		fi
+		log "no usable settings archive on boot stick"
+		return 1
+	fi
 	part=
 	for i in 1 2 3 4 5; do
 		part=$(find_boot_part) && break
@@ -138,12 +198,7 @@ restore_from_stick() {
 	[ -n "$part" ] || return 1
 	mkdir -p /mnt/ckb01sys
 	if mount -t vfat -o ro "$part" /mnt/ckb01sys 2>/dev/null; then
-		if [ -f /mnt/ckb01sys/ckb01-settings.tgz ] && \
-		   check_tgz /mnt/ckb01sys/ckb01-settings.tgz && \
-		   tar -xzf /mnt/ckb01sys/ckb01-settings.tgz -C / 2>/dev/null; then
-			restored=1
-			echo stick > /tmp/ckb01-settings.source
-			log "settings restored from boot stick ($part); ckb01-save will save back to the stick"
+		if restore_stick_generations /mnt/ckb01sys "$part"; then
 			umount /mnt/ckb01sys
 			return 0
 		fi
