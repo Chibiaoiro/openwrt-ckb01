@@ -193,7 +193,7 @@ CKB01_RELEASE_OFFICIAL=1 ./build.sh
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | ブートシーケンスの全体像、IPQ とモデムの役割、PCIe MSI（GICv2m）問題の解説 |
 | [docs/hardware.md](docs/hardware.md) | UART ピンアサイン、電源仕様、Wi-Fi 4x4 / HE160 実測性能 |
-| [docs/teardown.md](docs/teardown.md) | 分解写真とチップ構成（SDX55 / NAND / SPI フラッシュ等） |
+| [docs/teardown.md](docs/teardown.md) | 分解写真とチップ構成（SDX55 / Jeju MCP / SPI フラッシュ等） |
 | [docs/persistence.md](docs/persistence.md) | oatp 通信、設定アーカイブの世代管理、大容量アプリの squashfs 分離運用 |
 | [docs/recovery.md](docs/recovery.md) | 純正イメージのバックアップ・復元手順、トラブル時の復帰方法 |
 | [docs/squashfs-hybrid.md](docs/squashfs-hybrid.md) | OS 圧縮化（squashfs + overlay pivot）の設計、実装で踏んだ教訓 |

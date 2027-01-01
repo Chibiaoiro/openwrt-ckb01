@@ -9,7 +9,7 @@ CKB01 の IPQ 側 OS イメージは、IPQ 自身のフラッシュではなく 
 ### 通常起動時
 
 1. 電源投入
-2. モデム（SDX55）が起動し、内蔵ストレージ上のマスターイメージ（`/usr/lib/oppo/ipqimage.bin`）から提示用 FAT ボリュームを用意して、USB ガジェットとして IPQ に提示する
+2. モデム（SDX55）が起動し、内蔵ストレージ（Jeju Semiconductor 製 MCP の NAND）上のマスターイメージ（`/usr/lib/oppo/ipqimage.bin`）から提示用 FAT ボリュームを用意して、USB ガジェットとして IPQ に提示する
 3. IPQ の U-Boot（`bootipq_usb`）がその FAT ボリュームから `uImage-initramfs.itb` を読み込む
 4. IPQ 上で OpenWrt が起動する
 5. 起動後、設定アーカイブがモデム側 `/data` から自動復元される（[persistence.md](persistence.md)）
