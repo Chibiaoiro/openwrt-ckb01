@@ -18,11 +18,13 @@
 |---|---|
 | Qualcomm IPQ8072A | ルーター SoC |
 | GigaDevice GD25LQ32E | SPI フラッシュ 32Mbit（4MB）、**1.8V 品**（1.65–2.0V）。SOP8-208mil。U-Boot 等を格納 |
-| Kingston D2516ECMDXGJD | IPQ 側 DDR メモリ |
+| Kingston D2516ECMDXGJD | IPQ 側 DDR3L メモリ 4Gbit（512MB） |
 | Qualcomm QCA8075 | 有線 LAN スイッチ／PHY |
 | Qualcomm QCN5054 | 5GHz Wi-Fi 無線 |
 | Qualcomm QCN5024 | 2.4GHz Wi-Fi 無線 |
-| Skyworks 85334-1 | Wi-Fi フロントエンド（アンテナ系統ごとに複数） |
+| Skyworks SKY85334 系 | 2.4GHz Wi-Fi フロントエンド（アンテナ系統ごとに複数） |
+| Skyworks SKY85750 系 | 5GHz Wi-Fi フロントエンド（アンテナ系統ごとに複数） |
+| Qualcomm PMP8074 | IPQ 側電源管理（PMIC） |
 | GST5009BM LF | LAN 用トランス（LAN ポートごとに1個） |
 
 ![IPQ8072AとSPIフラッシュ](images/teardown/ipq8072a-spi-flash.jpg)
@@ -47,9 +49,7 @@
 | Jeju Semiconductor JSFCCA5QHAFGA | モデム側 NAND 4Gbit（512MB）＋LPDDR4x 4Gbit（512MB）一体型MCP |
 | Qualcomm SDR865 | 5G RF トランシーバ |
 | Qualcomm PMX55 | モデム側電源管理 |
-| Qualcomm PMP8074 | 電源管理 |
-| Qualcomm QPM5677 / QDM5581 系 | 5G パワーアンプモジュール／RF フロントエンド |
-| Skyworks SKY85750 系 | RF フロントエンド |
+| Qualcomm QPM5677 系 | 5G パワーアンプモジュール（n77/n78 帯） |
 
 ![SDX55とJeju Semiconductor MCP](images/teardown/sdx55-nand.jpg)
 
@@ -61,7 +61,7 @@
 
 ![QPM5677](images/teardown/qpm5677.jpg)
 
-![Skyworks RFフロントエンド](images/teardown/sky85750.jpg)
+![Skyworks 5GHz Wi-Fiフロントエンド](images/teardown/sky85750.jpg)
 
 ## アンテナ端子
 
