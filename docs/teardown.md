@@ -4,13 +4,17 @@
 
 ## 基板全体
 
-表面（モデム側）。右側がモデム、左側が Wi-Fi、上部中央が LAN ポートです。
+表面（LAN・SIM・USB コネクタがある面）。右側がモデム、左側が 5GHz Wi-Fi フロントエンド、上部中央が LAN ポートです。
 
 ![基板表面](images/teardown/board-front.jpg)
 
-裏面（IPQ 側）。中央が IPQ8072A、左側が Wi-Fi 周りです。
+*全体。右がモデム、左が5GHzフロントエンド、上部中央がLANポート、右端がSIM・microUSB*
+
+裏面（IPQ8072A がある面）。中央が IPQ8072A、左側が Wi-Fi 無線と 2.4GHz フロントエンドです。
 
 ![基板裏面](images/teardown/board-back.jpg)
+
+*全体。中央がIPQ8072A、左がWi-Fi無線と2.4GHzフロントエンド、右の金色部分はモデム裏側の放熱面*
 
 ## ルーター側（IPQ）
 
@@ -24,22 +28,34 @@
 | Qualcomm QCN5024 | 2.4GHz Wi-Fi 無線 |
 | Skyworks SKY85334 系 | 2.4GHz Wi-Fi フロントエンド（アンテナ系統ごとに複数） |
 | Skyworks SKY85750 系 | 5GHz Wi-Fi フロントエンド（アンテナ系統ごとに複数） |
-| Qualcomm PMP8074 | IPQ 側電源管理（PMIC） |
-| GST5009BM LF | LAN 用トランス（LAN ポートごとに1個） |
 
 ![IPQ8072AとSPIフラッシュ](images/teardown/ipq8072a-spi-flash.jpg)
 
+*IPQ8072Aと、その横のGD25LQ32E（SPIフラッシュ、1.8V）*
+
 ![Kingston DDR](images/teardown/kingston-ddr.jpg)
+
+*Kingston DDR3L 512MB（IPQ側メモリ）*
 
 ![QCA8075](images/teardown/qca8075.jpg)
 
+*QCA8075（有線LANスイッチ／PHY）*
+
 ![QCN5054](images/teardown/qcn5054.jpg)
+
+*QCN5054（5GHz Wi-Fi無線）*
 
 ![QCN5024](images/teardown/qcn5024.jpg)
 
+*QCN5024（2.4GHz Wi-Fi無線）*
+
 ![Skyworks 85334-1](images/teardown/skyworks-85334.jpg)
 
-![GST5009BM](images/teardown/gst5009bm.jpg)
+*SKY85334系（2.4GHz Wi-Fiフロントエンド、アンテナ系統ごとに複数）*
+
+![Skyworks 5GHz Wi-Fiフロントエンド](images/teardown/sky85750.jpg)
+
+*SKY85750系（5GHz Wi-Fiフロントエンド）*
 
 ## モデム側（SDX55）
 
@@ -50,24 +66,40 @@
 | Qualcomm SDR865 | 5G RF トランシーバ |
 | Qualcomm PMX55 | モデム側電源管理 |
 | Qualcomm QPM5677 系 | 5G パワーアンプモジュール（n77/n78 帯） |
+| Qualcomm PMP8074 | IPQ 側電源管理（PMIC）。表面（モデムと同じ面）に実装 |
+| GST5009BM LF | LAN 用トランス（LAN ポートごとに1個）。表面（モデムと同じ面）に実装 |
 
 ![SDX55とJeju Semiconductor MCP](images/teardown/sdx55-nand.jpg)
 
+*SDX55とJeju Semiconductor MCP（NAND 512MB＋LPDDR4x 512MB）*
+
 ![SDR865](images/teardown/sdr865.jpg)
+
+*SDR865（5G RFトランシーバ）*
 
 ![PMX55](images/teardown/pmx55.jpg)
 
-![PMP8074](images/teardown/pmp8074.jpg)
+*PMX55（モデム側PMIC）*
 
 ![QPM5677](images/teardown/qpm5677.jpg)
 
-![Skyworks 5GHz Wi-Fiフロントエンド](images/teardown/sky85750.jpg)
+*QPM5677系（5Gパワーアンプ、n77/n78）*
 
-## アンテナ端子
+![PMP8074](images/teardown/pmp8074.jpg)
 
-基板端の金色コネクタ（W3/Y3/BK3/R3、B1/BK2/R1/Y2/BK1/R2/Y1/B2/G1 等）はアンテナ RF テストコネクタで、記号はアンテナ線の色に対応します。UART ではありません。
+*PMP8074（IPQ側PMIC）*
 
-![アンテナ端子とフロントエンド](images/teardown/antenna-fem.jpg)
+![GST5009BM](images/teardown/gst5009bm.jpg)
+
+*GST5009BM（LAN用トランス、LANポートごとに1個）*
+
+## アンテナ端子とフロントエンド
+
+基板端の金色コネクタ（W3/Y3/BK3/R3、B1/BK2/R1/Y2/BK1/R2/Y1/B2/G1 等）はアンテナ RF テストコネクタで、記号はアンテナ線の色に対応します。UART ではありません。その横に並ぶチップが Wi-Fi フロントエンド（表面は SKY85750 系、5GHz）です。
+
+![アンテナ端子の横の5GHzフロントエンド](images/teardown/antenna-fem.jpg)
+
+*左端。アンテナ端子（W3/Y3/BK3/R3）の横に並ぶSKY85750系5GHzフロントエンド×4*
 
 ## 注意
 
