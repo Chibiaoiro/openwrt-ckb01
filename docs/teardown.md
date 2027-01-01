@@ -44,7 +44,7 @@
 | チップ | 用途（推定含む） |
 |---|---|
 | Qualcomm SDX55（002 A4） | 5G モデム本体（ベースバンド） |
-| Micron 15FCCA5QHAF | モデム側 NAND |
+| Micron J5FCCA5QHAFGA（NAND＋LPDDR一体型MCPと推定、SDX55標準構成では各512MB） | モデム側 NAND |
 | Qualcomm SDR865 | 5G RF トランシーバ |
 | Qualcomm PMX55 | モデム側電源管理 |
 | Qualcomm PMP8074 | 電源管理 |
