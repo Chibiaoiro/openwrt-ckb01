@@ -63,6 +63,7 @@
 | Qualcomm QPM5677 系 | 5G パワーアンプモジュール（n77/n78 帯） |
 | Qualcomm PMP8074 | IPQ 側電源管理（PMIC）。表面（モデムと同じ面）に実装 |
 | GST5009BM LF | LAN 用トランス（LAN ポートごとに1個）。表面（モデムと同じ面）に実装 |
+| Skyworks SKY85750 系 | 5GHz Wi-Fi フロントエンド（表面左端、アンテナ系統ごとに4個） |
 
 ![SDX55とJeju Semiconductor MCP](images/teardown/sdx55-nand.jpg)
 
@@ -90,7 +91,7 @@
 
 ## アンテナ端子とフロントエンド
 
-基板端の金色コネクタ（W3/Y3/BK3/R3、B1/BK2/R1/Y2/BK1/R2/Y1/B2/G1 等）はアンテナ RF テストコネクタで、記号はアンテナ線の色に対応します。UART ではありません。その横に並ぶチップが Wi-Fi フロントエンドで、表面左端が SKY85750 系（5GHz）×4、裏面左端が SKY85334 系（2.4GHz）×4 です。
+基板端の金色コネクタ（W3/Y3/BK3/R3、B1/BK2/R1/Y2/BK1/R2/Y1/B2/G1 等）はアンテナ RF テストコネクタで、記号はアンテナ線の色に対応します。その横に並ぶチップが Wi-Fi フロントエンドで、表面左端が SKY85750 系（5GHz）×4、裏面左端が SKY85334 系（2.4GHz）×4 です。
 
 ![アンテナ端子の横の5GHzフロントエンド](images/teardown/antenna-fem.jpg)
 
