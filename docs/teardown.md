@@ -26,8 +26,8 @@
 | Qualcomm QCA8075 | 有線 LAN スイッチ／PHY |
 | Qualcomm QCN5054 | 5GHz Wi-Fi 無線 |
 | Qualcomm QCN5024 | 2.4GHz Wi-Fi 無線 |
-| Skyworks SKY85334 系 | 2.4GHz Wi-Fi フロントエンド（アンテナ系統ごとに複数） |
-| Skyworks SKY85750 系 | 5GHz Wi-Fi フロントエンド（アンテナ系統ごとに複数） |
+| Skyworks SKY85334 系 | 2.4GHz Wi-Fi フロントエンド（裏面左端、アンテナ系統ごとに4個） |
+| Skyworks SKY85750 系 | 5GHz Wi-Fi フロントエンド（表面左端、アンテナ系統ごとに4個） |
 
 ![IPQ8072AとSPIフラッシュ](images/teardown/ipq8072a-spi-flash.jpg)
 
@@ -51,11 +51,7 @@
 
 ![Skyworks 85334-1](images/teardown/skyworks-85334.jpg)
 
-*SKY85334系（2.4GHz Wi-Fiフロントエンド、アンテナ系統ごとに複数）*
-
-![Skyworks 5GHz Wi-Fiフロントエンド](images/teardown/sky85750.jpg)
-
-*SKY85750系（5GHz Wi-Fiフロントエンド）*
+*SKY85334系（2.4GHz Wi-Fiフロントエンド、裏面左端に4個）*
 
 ## モデム側（SDX55）
 
@@ -95,7 +91,7 @@
 
 ## アンテナ端子とフロントエンド
 
-基板端の金色コネクタ（W3/Y3/BK3/R3、B1/BK2/R1/Y2/BK1/R2/Y1/B2/G1 等）はアンテナ RF テストコネクタで、記号はアンテナ線の色に対応します。UART ではありません。その横に並ぶチップが Wi-Fi フロントエンド（表面は SKY85750 系、5GHz）です。
+基板端の金色コネクタ（W3/Y3/BK3/R3、B1/BK2/R1/Y2/BK1/R2/Y1/B2/G1 等）はアンテナ RF テストコネクタで、記号はアンテナ線の色に対応します。UART ではありません。その横に並ぶチップが Wi-Fi フロントエンドで、表面左端が SKY85750 系（5GHz）×4、裏面左端が SKY85334 系（2.4GHz）×4 です。
 
 ![アンテナ端子の横の5GHzフロントエンド](images/teardown/antenna-fem.jpg)
 
