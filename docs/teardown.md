@@ -27,7 +27,6 @@
 | Qualcomm QCN5054 | 5GHz Wi-Fi 無線 |
 | Qualcomm QCN5024 | 2.4GHz Wi-Fi 無線 |
 | Skyworks SKY85334 系 | 2.4GHz Wi-Fi フロントエンド（裏面左端、アンテナ系統ごとに4個） |
-| Skyworks SKY85750 系 | 5GHz Wi-Fi フロントエンド（表面左端、アンテナ系統ごとに4個） |
 
 ![IPQ8072AとSPIフラッシュ](images/teardown/ipq8072a-spi-flash.jpg)
 
